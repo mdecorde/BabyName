@@ -189,7 +189,7 @@ open class FlipSearchActivity : AppCompatActivity() {
         updateName()
 
         val snackbar = Snackbar.make(
-            buttonLayout,
+            findViewById(android.R.id.content),
             R.string.name_was_removed,
             Snackbar.LENGTH_LONG
         )
@@ -204,7 +204,7 @@ open class FlipSearchActivity : AppCompatActivity() {
             currentBabyName = getCurrentName()
             updateName()
         }
-
+        snackbar.setAnchorView(R.id.stats)
         snackbar.setActionTextColor(Color.YELLOW)
         snackbar.show()
     }
