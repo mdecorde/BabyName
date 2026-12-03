@@ -121,7 +121,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                     scrollAdapter.notifyItemRemoved(position)
 
                     val snackbar = Snackbar.make(
-                        recyclerView,
+                        findViewById(android.R.id.content),
                         R.string.name_was_removed,
                         Snackbar.LENGTH_LONG
                     )
@@ -136,6 +136,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                         scrollAdapter.notifyItemInserted(position)
                     }
 
+                    snackbar.setAnchorView(R.id.footer_layout)
                     snackbar.setActionTextColor(Color.YELLOW)
                     snackbar.show()
                 }
