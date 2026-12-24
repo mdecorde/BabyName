@@ -33,17 +33,20 @@ class TopNamesActivity : AppCompatActivity() {
 
         setContent {
             BabyNameTheme {
-                val names = project.getTop10().map { id ->
+                val mode = MainActivity.settings.judgmentMode
+                val names = project.getTop10(mode).map { id ->
                     val babyName = MainActivity.database.getName(id)
                     TopNameRow(
                         name = babyName.name,
                         origins = project.getShortOriginsString(applicationContext, babyName),
-                        score = project.scores[id] ?: 0f
+                        score = project.scores[id] ?: 0f,
+                        reaction = if (mode == ReviewJudgmentMode.REACTIONS) project.reactions[id] else null
                     )
                 }
                 TopNamesScreen(
                     title = project.getDisplayTitle(this),
                     names = names,
+                    judgmentMode = mode,
                     onBack = { finish() },
                     onCopy = { copyTopNames(names) }
                 )
@@ -52,7 +55,11 @@ class TopNamesActivity : AppCompatActivity() {
     }
 
     private fun copyTopNames(names: List<TopNameRow>) {
-        val text = formatTopNames(names, getString(R.string.no_name_rated))
+        val emptyMessage = getString(
+            if (MainActivity.settings.judgmentMode == ReviewJudgmentMode.STARS) R.string.no_name_rated
+            else R.string.no_reactions_shortlist
+        )
+        val text = formatTopNames(names, emptyMessage) { getString(reactionLabel(it)) }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("baby top10", text))
         Toast.makeText(this, R.string.text_copied, Toast.LENGTH_LONG).show()

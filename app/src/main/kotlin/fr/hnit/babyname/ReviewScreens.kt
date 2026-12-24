@@ -132,7 +132,8 @@ internal data class ReviewListItem(
     val origins: String,
     val details: String,
     val score: Float,
-    val matchRanges: List<ReviewMatch>
+    val matchRanges: List<ReviewMatch>,
+    val reaction: Reaction? = null
 )
 
 internal fun findReviewCandidates(candidates: List<Pair<Int, String>>, query: String): List<Pair<Int, String>> {
@@ -153,6 +154,8 @@ internal fun FlipReviewScreen(
     total: Int,
     revision: Int,
     rating: Float,
+    judgmentMode: ReviewJudgmentMode,
+    reaction: Reaction?,
     canGoPrevious: Boolean,
     canGoNext: Boolean,
     candidates: List<Pair<Int, String>>,
@@ -165,6 +168,7 @@ internal fun FlipReviewScreen(
     onSpeak: (String) -> Unit,
     onSearchWiktionary: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
+    onReactionChange: (Reaction) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
     ReviewSurface(
@@ -291,16 +295,23 @@ internal fun FlipReviewScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = stringResource(R.string.review_rating_label),
+                    text = stringResource(
+                        if (judgmentMode == ReviewJudgmentMode.STARS) R.string.review_rating_label
+                        else R.string.settings_reactions
+                    ),
                     modifier = Modifier.padding(top = 20.dp),
                     style = MaterialTheme.typography.titleMedium
                 )
-                FlipRatingControl(
-                    rating = rating,
-                    revision = revision,
-                    enabled = name != null,
-                    onRatingChange = onRatingChange
-                )
+                if (judgmentMode == ReviewJudgmentMode.STARS) {
+                    FlipRatingControl(
+                        rating = rating,
+                        revision = revision,
+                        enabled = name != null,
+                        onRatingChange = onRatingChange
+                    )
+                } else {
+                    ReactionControl(name.orEmpty(), reaction, name != null, onReactionChange)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -461,6 +472,7 @@ internal fun ListReviewScreen(
     total: Int,
     sortRevision: Int,
     items: List<ReviewListItem>,
+    judgmentMode: ReviewJudgmentMode,
     candidates: List<Pair<Int, String>>,
     scrollTarget: Pair<Int, Int>?,
     onSelectCandidate: (Int) -> Unit,
@@ -468,6 +480,7 @@ internal fun ListReviewScreen(
     onBack: () -> Unit,
     onFiltersChange: (ReviewFilters) -> Unit,
     onRatingChange: (Int, Float) -> Unit,
+    onReactionChange: (Int, Reaction) -> Unit,
     onDetails: (String, String) -> Unit,
     onSpeak: (String) -> Unit,
     onRemove: (Int) -> (() -> Unit)?,
@@ -498,6 +511,7 @@ internal fun ListReviewScreen(
             ReviewFilterSheet(
                 filters = filters,
                 origins = origins,
+                judgmentMode = judgmentMode,
                 onChange = onFiltersChange,
                 onDismiss = { showFilters = false }
             )
@@ -624,10 +638,12 @@ internal fun ListReviewScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         textAlign = TextAlign.Center
                                     )
-                                    Text(
-                                        text = stringResource(R.string.review_rating_value, item.score),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
+                                    if (judgmentMode == ReviewJudgmentMode.STARS) {
+                                        Text(
+                                            text = stringResource(R.string.review_rating_value, item.score),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
                                 }
                                 SpeakNameButton(name = item.name, onSpeak = onSpeak)
                                 if (item.origins.isNotBlank()) {
@@ -644,24 +660,30 @@ internal fun ListReviewScreen(
                                         textAlign = TextAlign.Center
                                     )
                                 }
-                                var sliderValue by remember(item.id, item.score) {
-                                    mutableFloatStateOf(item.score)
+                                if (judgmentMode == ReviewJudgmentMode.STARS) {
+                                    var sliderValue by remember(item.id, item.score) {
+                                        mutableFloatStateOf(item.score)
+                                    }
+                                    Slider(
+                                        value = sliderValue,
+                                        onValueChange = { sliderValue = it },
+                                        onValueChangeFinished = {
+                                            onRatingChange(item.id, sliderValue)
+                                        },
+                                        valueRange = 0f..7f,
+                                        steps = 13,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                            .semantics {
+                                                contentDescription = ratingDescription
+                                            }
+                                    )
+                                } else {
+                                    ReactionControl(item.name, item.reaction, true) {
+                                        onReactionChange(item.id, it)
+                                    }
                                 }
-                                Slider(
-                                    value = sliderValue,
-                                    onValueChange = { sliderValue = it },
-                                    onValueChangeFinished = {
-                                        onRatingChange(item.id, sliderValue)
-                                    },
-                                    valueRange = 0f..7f,
-                                    steps = 13,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(40.dp)
-                                        .semantics {
-                                            contentDescription = ratingDescription
-                                        }
-                                )
                             }
                         }
                     }
@@ -669,6 +691,37 @@ internal fun ListReviewScreen(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReactionControl(
+    name: String,
+    reaction: Reaction?,
+    enabled: Boolean,
+    onChange: (Reaction) -> Unit
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Reaction.LOVE, Reaction.MAYBE, Reaction.PASS).forEach { value ->
+            val label = stringResource(reactionLabel(value))
+            val description = stringResource(R.string.reaction_accessibility, label, name)
+            FilterChip(
+                selected = reaction == value,
+                onClick = { onChange(value) },
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = description
+                },
+                label = { Text(label) }
+            )
+        }
+    }
+}
+
+internal fun reactionLabel(reaction: Reaction): Int = when (reaction) {
+    Reaction.LOVE -> R.string.reaction_love
+    Reaction.MAYBE -> R.string.reaction_maybe
+    Reaction.PASS -> R.string.reaction_pass
 }
 
 @Composable
@@ -687,6 +740,7 @@ private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
 private fun ReviewFilterSheet(
     filters: ReviewFilters,
     origins: List<String>,
+    judgmentMode: ReviewJudgmentMode,
     onChange: (ReviewFilters) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -805,8 +859,10 @@ private fun ReviewFilterSheet(
                     ReviewSort.RELEVANCE -> R.string.review_sort_relevance
                     ReviewSort.NAME_ASCENDING -> R.string.review_sort_name_ascending
                     ReviewSort.NAME_DESCENDING -> R.string.review_sort_name_descending
-                    ReviewSort.RATING_DESCENDING -> R.string.review_sort_rating_descending
-                    ReviewSort.RATING_ASCENDING -> R.string.review_sort_rating_ascending
+                    ReviewSort.RATING_DESCENDING -> if (judgmentMode == ReviewJudgmentMode.STARS)
+                        R.string.review_sort_rating_descending else R.string.review_sort_reactions_descending
+                    ReviewSort.RATING_ASCENDING -> if (judgmentMode == ReviewJudgmentMode.STARS)
+                        R.string.review_sort_rating_ascending else R.string.review_sort_reactions_ascending
                 }
                 Row(
                     Modifier.fillMaxWidth().selectable(

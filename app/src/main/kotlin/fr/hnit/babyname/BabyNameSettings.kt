@@ -6,6 +6,7 @@
 package fr.hnit.babyname
 
 import android.content.Context
+import android.util.AtomicFile
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,36 +15,57 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 class BabyNameSettings() {
-    var isLoaded = false
+    @Volatile var isLoaded = false
     var version = BuildConfig.VERSION_NAME
     var nextOnRating = false
+    internal var judgmentMode = ReviewJudgmentMode.STARS
 
+    @Synchronized
     fun load(ctx: Context) {
-        if (!fileExists(ctx, SETTINGS_FILE)) {
+        if (isLoaded) return
+        val settingsFile = File(ctx.filesDir, SETTINGS_FILE)
+        if (!settingsFile.isFile && !File(ctx.filesDir, "$SETTINGS_FILE.bak").isFile) {
+            judgmentMode = initialJudgmentMode(ctx.fileList().any { projectFileName(it) != null })
+            isLoaded = save(ctx)
             return
         }
 
         try {
-            val stringData = readInternalFile(ctx, SETTINGS_FILE)
+            val stringData = AtomicFile(settingsFile).openRead().use { it.readBytes() }
             val obj = JSONObject(
                 String(stringData, Charsets.UTF_8)
             )
             nextOnRating = obj.optBoolean("next_on_rating", nextOnRating)
             version = obj.optString("version", version)
+            judgmentMode = savedJudgmentMode(
+                if (obj.has("judgment_mode")) obj.getString("judgment_mode") else null
+            )
             isLoaded = true
         } catch (e: Exception) {
           e.printStackTrace()
         }
 	}
 
-    fun save(ctx: Context) {
-        try {
+    @Synchronized
+    fun save(ctx: Context): Boolean {
+        return try {
             val obj = JSONObject()
             obj.put("version", version)
             obj.put("next_on_rating", nextOnRating)
-            writeInternalFile(ctx, SETTINGS_FILE, obj.toString().toByteArray())
+            obj.put("judgment_mode", judgmentMode.name)
+            val file = AtomicFile(File(ctx.filesDir, SETTINGS_FILE))
+            val output = file.startWrite()
+            try {
+                output.write(obj.toString().toByteArray(Charsets.UTF_8))
+                file.finishWrite(output)
+            } catch (e: IOException) {
+                file.failWrite(output)
+                throw e
+            }
+            true
         } catch (e: Exception) {
             e.printStackTrace()
+            false
         }
 	}
 

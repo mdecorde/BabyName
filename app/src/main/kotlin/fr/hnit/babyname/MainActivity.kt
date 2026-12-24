@@ -8,6 +8,7 @@ package fr.hnit.babyname
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.util.AtomicFile
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.mutableIntStateOf
 import fr.hnit.babyname.ui.theme.BabyNameTheme
+import java.io.File
 import kotlin.concurrent.thread
 
 interface UpdateViewListener {
@@ -39,17 +41,19 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
                     projectRevision = projectRevision.intValue,
                     projectsLoaded = projects_isLoaded,
                     onReviewNames = { project, mode ->
-                        when (mode) {
-                            NameReviewMode.SCROLL -> doScrollSearch(project)
-                            NameReviewMode.FLIP -> doFlipSearch(project)
+                        if (settingsReady()) {
+                            when (mode) {
+                                NameReviewMode.SCROLL -> doScrollSearch(project)
+                                NameReviewMode.FLIP -> doFlipSearch(project)
+                            }
                         }
                     },
                     onEditFilters = { project -> doEditProject(project) },
                     onClone = { project -> doCloneProject(project) },
-                    onResetScores = { project -> doResetScores(project) },
+                    onResetScores = { project -> if (settingsReady()) doResetScores(project) },
                     onDelete = { project -> doDeleteProject(project) },
-                    onShowTopNames = { project -> doShowTop10(project) },
-                    onNewRun = { doNewBaby() },
+                    onShowTopNames = { project -> if (settingsReady()) doShowTop10(project) },
+                    onNewRun = { if (settingsReady()) doNewBaby() },
                     onSettings = {
                         startActivity(Intent(applicationContext, SettingsActivity::class.java))
                     },
@@ -98,6 +102,12 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         projectRevision.intValue += 1
     }
 
+    private fun settingsReady(): Boolean {
+        if (settings.isLoaded) return true
+        Toast.makeText(this, R.string.settings_load_failed, Toast.LENGTH_LONG).show()
+        return false
+    }
+
     override fun onResume() {
         updateView()
         storeProjects(this)
@@ -114,25 +124,22 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
     }
 
     private fun initializeProjects() {
-        for (filename in this.fileList()) {
-            if (filename.endsWith(".baby")) {
-                //Log.d(this, "Loading $filename")
-                try {
-                    val project = BabyNameProject.readProject(filename, this)
-                    if (project != null) {
-                        projects.add(project)
-                    } else {
-                        runOnUiThread {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Error: could not read baby name project from $filename",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
+        for (filename in this.fileList().mapNotNull(::projectFileName).distinct()) {
+            try {
+                val project = BabyNameProject.readProject(filename, this)
+                if (project != null) {
+                    projects.add(project)
+                } else {
+                    runOnUiThread {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Error: could not read baby name project from $filename",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
-                } catch (e: Exception) {
-                    e.printStackTrace()
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
 
@@ -140,11 +147,12 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
     }
 
     private fun doResetScores(project: BabyNameProject) {
-        builder.setTitle(R.string.reset_question_title)
-        builder.setMessage(R.string.reset_question_content)
+        val mode = settings.judgmentMode
+        builder.setTitle(if (mode == ReviewJudgmentMode.STARS) R.string.reset_question_title else R.string.reset_reactions_title)
+        builder.setMessage(if (mode == ReviewJudgmentMode.STARS) R.string.reset_stars_message else R.string.reset_reactions_message)
 
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
-            project.resetScores()
+            if (mode == ReviewJudgmentMode.STARS) project.resetScores() else project.resetReactions()
             project.needSaving = true
             updateView()
             if (!BabyNameProject.storeProject(project, this@MainActivity)) {
@@ -178,7 +186,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
 
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             projects.remove(project)
-            this@MainActivity.deleteFile(project.iD + ".baby")
+            AtomicFile(File(filesDir, project.iD + ".baby")).delete()
             updateView()
             dialog.dismiss()
         }

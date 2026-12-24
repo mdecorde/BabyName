@@ -1,4 +1,22 @@
 <resources>
+    <string name="settings_judgment_mode">Rating style</string>
+    <string name="settings_judgment_mode_summary">Applies to all runs. Star ratings and reactions are kept separately when you switch.</string>
+    <string name="settings_stars">Star ratings</string>
+    <string name="settings_reactions">Quick reactions</string>
+    <string name="reaction_love">Love</string>
+    <string name="reaction_maybe">Maybe</string>
+    <string name="reaction_pass">Pass</string>
+    <string name="reaction_accessibility">%1$s: %2$s</string>
+    <string name="settings_load_failed">Settings could not be loaded. Please try again.</string>
+    <string name="settings_save_failed">Settings could not be saved.</string>
+    <string name="reset_reactions_title">Reset reactions?</string>
+    <string name="reset_reactions_message">Remove all reactions from this run? Star ratings will be kept.</string>
+    <string name="reset_reactions_action">Reset reactions</string>
+    <string name="reset_stars_message">Remove all star ratings from this run? Reactions will be kept.</string>
+    <string name="top_reactions_description">Names marked Love or Maybe, with Love first. Pass is excluded.</string>
+    <string name="no_reactions_shortlist">No names marked Love or Maybe yet.</string>
+    <string name="review_sort_reactions_descending">Love to Pass</string>
+    <string name="review_sort_reactions_ascending">Pass to Love</string>
     <string name="review_search_action">Find</string>
     <string name="review_search_title">Find a review name</string>
     <string name="review_search_label">Name</string>
@@ -102,9 +120,9 @@
     <string name="origins_logic_description">Choose whether a name must match any or every selected origin.</string>
     <string name="include_neutral_names">Also include neutral names</string>
     <string name="include_neutral_names_description">Include unisex and somewhat male/female names along with this gender.</string>
-    <string name="keep_existing_names_description">Keep the current names and ratings while adding newly matching names. Turn this off to rebuild the list and clear all ratings.</string>
-    <string name="keep_existing_names_status">Current names and ratings will be kept.</string>
-    <string name="reset_existing_names_status">Saving will rebuild the list and clear its ratings.</string>
+    <string name="keep_existing_names_description">Keep current names, ratings, and reactions while adding newly matching names. Turn this off to rebuild the list and clear both ratings and reactions.</string>
+    <string name="keep_existing_names_status">Current names, ratings, and reactions will be kept.</string>
+    <string name="reset_existing_names_status">Saving will rebuild the list and clear its ratings and reactions.</string>
     <string name="girl">Girl</string>
     <string name="girl_name">A girl whose</string>
     <string name="go">Go</string>
@@ -309,8 +327,8 @@
     <string name="separator_and">and</string>
     <string name="separator_or">or</string>
     <string name="settings_next_on_rating">Next Name on Rating</string>
-    <string name="settings_next_on_rating_summary">Automatically move to the next name after rating the current one.</string>
-    <string name="settings_review_note">When enabled, a rating advances the one-at-a-time review after a brief pause.</string>
+    <string name="settings_next_on_rating_summary">Automatically move to the next name after a rating or reaction.</string>
+    <string name="settings_review_note">When enabled, a rating or reaction advances the one-at-a-time review after a brief pause.</string>
     <string name="starting_new_loop">Starting a new review loop!</string>
     <string name="text_copied">Text copied.</string>
     <string name="too_much_constraint">Too much name constraint, no name found</string>

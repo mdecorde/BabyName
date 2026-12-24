@@ -7,7 +7,11 @@ package fr.hnit.babyname
 
 import java.io.Serializable
 
-internal data class RemovedName(val score: Float?, val position: Int) : Serializable {
+internal data class RemovedName(
+    val score: Float?,
+    val position: Int,
+    val reaction: Reaction? = null
+) : Serializable {
     companion object {
         private const val serialVersionUID = 1L
     }
@@ -16,13 +20,14 @@ internal data class RemovedName(val score: Float?, val position: Int) : Serializ
 internal class ReviewRemovalState(
     private val nexts: MutableList<Int>,
     private val scores: MutableMap<Int, Float>,
-    private val removed: MutableMap<Int, RemovedName>
+    private val removed: MutableMap<Int, RemovedName>,
+    private val reactions: MutableMap<Int, Reaction> = mutableMapOf()
 ) {
     fun remove(id: Int): Boolean {
         val position = nexts.indexOf(id)
         if (position < 0) return false
         nexts.removeAt(position)
-        removed[id] = RemovedName(scores.remove(id), position)
+        removed[id] = RemovedName(scores.remove(id), position, reactions.remove(id))
         return true
     }
 
@@ -30,7 +35,7 @@ internal class ReviewRemovalState(
         val retained = ArrayList<Int>(nexts.size)
         nexts.forEachIndexed { index, id ->
             if (id in ids) {
-                removed[id] = RemovedName(scores.remove(id), index)
+                removed[id] = RemovedName(scores.remove(id), index, reactions.remove(id))
             } else {
                 retained.add(id)
             }
@@ -44,6 +49,7 @@ internal class ReviewRemovalState(
         if (id in nexts) return false
         nexts.add(entry.position.coerceIn(0, nexts.size), id)
         entry.score?.let { scores[id] = it }
+        entry.reaction?.let { reactions[id] = it }
         removed.remove(id)
         return true
     }
