@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -18,22 +19,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import fr.hnit.babyname.BabyNameProject.Companion.DROP_RATE_PERCENT
 import fr.hnit.babyname.ui.theme.BabyNameTheme
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 
 internal data class ReviewMatch(val begin: Int, val length: Int)
+
+internal fun sortReviewSnapshot(
+    ids: List<Int>,
+    comparator: (Int, Int) -> Int
+): List<Int> = ids.sortedWith(comparator)
 
 class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
     private var needSaving = false
+    private var handoff = ReviewEditHandoff()
     private var sortPattern = ArrayList<String>()
     private var sortText by mutableStateOf("")
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
-    private val nextsLock = ReentrantLock()
+    private val editProject = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        handoff.finish()
+        reloadReview()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +60,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        handoff = ReviewEditHandoff(savedInstanceState?.getBoolean("editorOpen") ?: false)
 
         if (project.nexts.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
@@ -118,6 +130,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun removeName(nameId: Int): (() -> Unit)? {
+        val generation = handoff.generation
         val position = nexts.indexOf(nameId)
         if (position == -1) {
             return null
@@ -129,7 +142,8 @@ class ScrollSearchActivity : AppCompatActivity() {
         needSaving = true
         refreshScreen()
 
-        return {
+        return undo@{
+            if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
             nexts.add(position, removedId)
             needSaving = needSavingBackup
             if (scoreBackup != null) {
@@ -193,45 +207,47 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun sortNexts() {
+        val generation = handoff.generation
+        val nextsCopy = nexts.toList()
         val sortPatternCopy = sortPattern.toMutableList()
         val scoresCopy = HashMap(scores)
         thread(start = true) {
-            nextsLock.lock()
-            try {
-                if (sortPatternCopy != sortPattern || scoresCopy != scores) {
-                    return@thread
-                }
+            val sortedNexts = sortReviewSnapshot(nextsCopy) { i, j ->
+                val a = MainActivity.database.getName(i)
+                val b = MainActivity.database.getName(j)
+                val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
+                val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
 
-                nexts.sortWith { i, j ->
-                    val a = MainActivity.database.getName(i)
-                    val b = MainActivity.database.getName(j)
-                    val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
-                    val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
-
-                    if (aMatchLength != bMatchLength) {
-                        bMatchLength - aMatchLength
+                if (aMatchLength != bMatchLength) {
+                    bMatchLength - aMatchLength
+                } else {
+                    val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
+                    val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
+                    if (aScore != bScore) {
+                        bScore - aScore
                     } else {
-                        val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
-                        val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
-                        if (aScore != bScore) {
-                            bScore - aScore
+                        val aSoundexScore = getSoundexScore(scoresCopy, a)
+                        val bSoundexScore = getSoundexScore(scoresCopy, b)
+                        if (aSoundexScore != bSoundexScore) {
+                            bSoundexScore - aSoundexScore
                         } else {
-                            val aSoundexScore = getSoundexScore(scoresCopy, a)
-                            val bSoundexScore = getSoundexScore(scoresCopy, b)
-                            if (aSoundexScore != bSoundexScore) {
-                                bSoundexScore - aSoundexScore
-                            } else {
-                                getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
-                            }
+                            getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
                         }
                     }
                 }
-                runOnUiThread {
-                    sortRevision.intValue += 1
-                    refreshScreen()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || handoff.editorOpen || generation != handoff.generation ||
+                    sortPatternCopy != sortPattern ||
+                    scoresCopy != scores ||
+                    nextsCopy.size != nexts.size ||
+                    nextsCopy.toSet() != nexts.toSet()
+                ) {
+                    return@runOnUiThread
                 }
-            } finally {
-                nextsLock.unlock()
+                nexts = ArrayList(sortedNexts)
+                sortRevision.intValue += 1
+                refreshScreen()
             }
         }
     }
@@ -253,6 +269,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                 needSaving = false
                 finish()
             }
+            ReviewMenuAction.EDIT_FILTERS -> openEditor()
             ReviewMenuAction.SETTINGS -> startActivity(
                 android.content.Intent(this, SettingsActivity::class.java)
             )
@@ -261,21 +278,46 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
     }
 
-    public override fun onStop() {
+    private fun openEditor() {
+        val index = MainActivity.projects.indexOf(project)
+        if (index < 0) {
+            Toast.makeText(this, R.string.review_project_unavailable, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (needSaving) {
-            val newNextsSet = HashSet(nexts)
-            val newNexts = project.nexts.filter { newNextsSet.contains(it) }
+            saveScrollReview(project, nexts, scores)
+            MainActivity.instance?.updateView()
+            needSaving = false
+        }
+        handoff.begin()
+        editProject.launch(
+            android.content.Intent(this, EditActivity::class.java)
+                .putExtra(MainActivity.PROJECT_EXTRA, index)
+        )
+    }
 
-            if (project.nextsIndex >= 0 && project.nextsIndex < project.nexts.size) {
-                val oldNextId = project.nexts[project.nextsIndex]
-                project.nextsIndex = newNexts.indexOf(oldNextId)
-            } else {
-                project.nextsIndex = -1
-            }
+    private fun reloadReview() {
+        nexts = ArrayList(project.nexts)
+        scores = HashMap(project.scores)
+        needSaving = false
+        if (nexts.isEmpty()) {
+            Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        refreshScreen()
+        sortNexts()
+    }
 
-            project.nexts = newNexts
-            project.scores = scores
-            project.needSaving = needSaving
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("editorOpen", handoff.editorOpen)
+        super.onSaveInstanceState(outState)
+    }
+
+    public override fun onStop() {
+        if (needSaving && !handoff.editorOpen) {
+            saveScrollReview(project, nexts, scores)
             MainActivity.instance?.updateView()
         }
         super.onStop()

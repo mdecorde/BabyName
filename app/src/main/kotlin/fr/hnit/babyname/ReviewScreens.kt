@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,9 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,8 +74,31 @@ internal enum class ReviewMenuAction {
     JUMP_START,
     JUMP_END,
     ABORT,
+    EDIT_FILTERS,
     SETTINGS,
     TOP_NAMES
+}
+
+internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = when (mode) {
+    NameReviewMode.FLIP -> listOf(
+        ReviewMenuAction.SHUFFLE,
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.JUMP_START,
+        ReviewMenuAction.JUMP_END,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
+    NameReviewMode.SCROLL -> listOf(
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
 }
 
 internal data class ReviewListItem(
@@ -111,16 +135,7 @@ internal fun FlipReviewScreen(
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.SHUFFLE,
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.JUMP_START,
-            ReviewMenuAction.JUMP_END,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.FLIP),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -131,173 +146,186 @@ internal fun FlipReviewScreen(
             name.orEmpty()
         )
         var sliderValue by remember(revision, rating) { mutableFloatStateOf(rating) }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.review_name_progress, position, total),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = stringResource(
-                        R.string.review_percent_complete,
-                        if (total == 0) 0 else (100 * position) / total
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            LinearProgressIndicator(
-                progress = { if (total == 0) 0f else position.toFloat() / total },
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-            )
-            Spacer(Modifier.height(20.dp))
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 180.dp, max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.review_name_progress, position, total),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.review_percent_complete,
+                            if (total == 0) 0 else (100 * position) / total
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { if (total == 0) 0f else position.toFloat() / total },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .padding(top = 8.dp)
+                )
+                Spacer(Modifier.height(20.dp))
+                AppSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 180.dp, max = 320.dp)
                 ) {
-                    if (name == null) {
-                        Text(
-                            text = stringResource(R.string.message_no_name_to_review),
-                            style = MaterialTheme.typography.titleLarge,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
-                        )
-                        if (origins.isNotBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (name == null) {
                             Text(
-                                text = origins,
-                                modifier = Modifier.padding(top = 8.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = stringResource(R.string.message_no_name_to_review),
+                                style = MaterialTheme.typography.titleLarge,
                                 textAlign = TextAlign.Center
                             )
-                        }
-                        if (details.isNotBlank()) {
+                        } else {
                             Text(
-                                text = details,
-                                modifier = Modifier.padding(top = 12.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = name,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
-                        }
-                        meaning?.let { match ->
-                            val meaningText = if (match.matchType == NameMeaningMatchType.VARIANT) {
-                                stringResource(
-                                    R.string.review_name_meaning_variant,
-                                    match.sourceName.replaceFirstChar { it.titlecase() },
-                                    match.meaning
-                                )
-                            } else {
-                                stringResource(R.string.review_name_meaning, match.meaning)
-                            }
-                            Text(
-                                text = meaningText,
-                                modifier = Modifier.padding(top = 12.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                        if (meaning == null) {
-                            TextButton(
-                                onClick = { onSearchWiktionary(name) },
-                                modifier = Modifier.padding(top = 8.dp)
-                            ) {
+                            if (origins.isNotBlank()) {
                                 Text(
-                                    text = stringResource(R.string.review_search_wiktionary),
+                                    text = origins,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
                             }
-                        }
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.review_rating_label),
-                modifier = Modifier.padding(top = 20.dp),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Slider(
-                value = sliderValue,
-                onValueChange = { sliderValue = it },
-                onValueChangeFinished = { onRatingChange(sliderValue) },
-                valueRange = 0f..7f,
-                steps = 13,
-                enabled = name != null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = ratingDescription
-                    }
-            )
-            Text(
-                text = stringResource(R.string.review_rating_value, rating),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onPrevious,
-                    enabled = canGoPrevious,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(stringResource(R.string.previous))
-                }
-                OutlinedButton(
-                    onClick = {
-                        val undo = onRemove()
-                        scope.launch {
-                            val result = snackbarHostState.showSnackbar(
-                                message = removedMessage,
-                                actionLabel = undoLabel
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                undo()
+                            if (details.isNotBlank()) {
+                                Text(
+                                    text = details,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            meaning?.let { match ->
+                                val meaningText = if (match.matchType == NameMeaningMatchType.VARIANT) {
+                                    stringResource(
+                                        R.string.review_name_meaning_variant,
+                                        match.sourceName.replaceFirstChar { it.titlecase() },
+                                        match.meaning
+                                    )
+                                } else {
+                                    stringResource(R.string.review_name_meaning, match.meaning)
+                                }
+                                Text(
+                                    text = meaningText,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            if (meaning == null) {
+                                TextButton(
+                                    onClick = { onSearchWiktionary(name) },
+                                    modifier = Modifier.padding(top = 8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.review_search_wiktionary),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
-                    },
-                    enabled = name != null,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(stringResource(R.string.remove))
+                    }
                 }
-                Button(
-                    onClick = onNext,
-                    enabled = canGoNext,
-                    modifier = Modifier.weight(1f)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.review_rating_label),
+                    modifier = Modifier.padding(top = 20.dp),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { sliderValue = it },
+                    onValueChangeFinished = { onRatingChange(sliderValue) },
+                    valueRange = 0f..7f,
+                    steps = 13,
+                    enabled = name != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics {
+                            contentDescription = ratingDescription
+                        }
+                )
+                Text(
+                    text = stringResource(R.string.review_rating_value, rating),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(stringResource(R.string.next))
+                    OutlinedButton(
+                        onClick = onPrevious,
+                        enabled = canGoPrevious,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text(stringResource(R.string.previous))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val undo = onRemove()
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = removedMessage,
+                                    actionLabel = undoLabel
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    undo()
+                                }
+                            }
+                        },
+                        enabled = name != null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text(stringResource(R.string.remove))
+                    }
+                    Button(
+                        onClick = onNext,
+                        enabled = canGoNext,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        Text(stringResource(R.string.next))
+                    }
                 }
             }
         }
@@ -324,13 +352,7 @@ internal fun ListReviewScreen(
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.SCROLL),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -343,7 +365,7 @@ internal fun ListReviewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -355,9 +377,14 @@ internal fun ListReviewScreen(
                     onValueChange = onSearchTextChange,
                     modifier = Modifier.weight(1f),
                     label = { Text(stringResource(R.string.pattern)) },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
                 )
-                OutlinedButton(onClick = onSort) {
+                OutlinedButton(
+                    onClick = onSort,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
                     Text(stringResource(R.string.button_sort))
                 }
             }
@@ -370,10 +397,12 @@ internal fun ListReviewScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                     val dismissState = rememberSwipeToDismissBoxState()
+                    val showRemoveBackground =
+                        dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
                     LaunchedEffect(dismissState.currentValue, item.id) {
                         if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
                             val undo = onRemove(item.id)
@@ -398,18 +427,27 @@ internal fun ListReviewScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .background(
+                                        color = if (showRemoveBackground) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        shape = RoundedCornerShape(20.dp)
+                                    )
                                     .padding(horizontal = 20.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                Text(
-                                    text = stringResource(R.string.remove),
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                                if (showRemoveBackground) {
+                                    Text(
+                                        text = stringResource(R.string.remove),
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
                     ) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                             val ratingDescription = stringResource(
                                 R.string.review_rating_accessibility,
                                 item.name
@@ -500,6 +538,7 @@ private fun ReviewSurface(
     val backDescription = stringResource(R.string.navigate_back)
     Scaffold(
         modifier = Modifier.imePadding(),
+        containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -579,6 +618,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)
+    ReviewMenuAction.EDIT_FILTERS -> stringResource(R.string.saved_runs_edit_filters)
     ReviewMenuAction.SETTINGS -> stringResource(R.string.menu_settings)
     ReviewMenuAction.TOP_NAMES -> stringResource(R.string.saved_runs_top_names)
 }
