@@ -231,6 +231,13 @@
     <string name="review_rating_label">Votre note · de 0 à 7 étoiles</string>
     <string name="review_rating_value">%1$.1f / 7</string>
     <string name="review_rating_accessibility">Noter %1$s</string>
+    <string name="review_rating_select_star">Note de %1$d sur 7 étoiles</string>
+    <string name="review_rating_draft">Note : %1$.1f / 7</string>
+    <string name="review_rating_decrease">Réduire la note d’une demi-étoile</string>
+    <string name="review_rating_increase">Augmenter la note d’une demi-étoile</string>
+    <string name="review_rating_decrease_short">− 0,5</string>
+    <string name="review_rating_increase_short">+ 0,5</string>
+    <string name="review_rating_save">Enregistrer la note</string>
     <string name="review_match_count">%1$d prénoms correspondants sur %2$d</string>
     <string name="navigate_back">Retour</string>
     <string name="remaining_names">%d restent à noter.</string>

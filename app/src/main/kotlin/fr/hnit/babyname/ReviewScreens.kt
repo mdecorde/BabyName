@@ -6,10 +6,13 @@
 package fr.hnit.babyname
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,8 +58,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +72,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal enum class ReviewMenuAction {
     SHUFFLE,
@@ -123,11 +134,6 @@ internal fun FlipReviewScreen(
         val scope = rememberCoroutineScope()
         val removedMessage = stringResource(R.string.name_was_removed)
         val undoLabel = stringResource(R.string.undo)
-        val ratingDescription = stringResource(
-            R.string.review_rating_accessibility,
-            name.orEmpty()
-        )
-        var sliderValue by remember(revision, rating) { mutableFloatStateOf(rating) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -211,23 +217,11 @@ internal fun FlipReviewScreen(
                 modifier = Modifier.padding(top = 20.dp),
                 style = MaterialTheme.typography.titleMedium
             )
-            Slider(
-                value = sliderValue,
-                onValueChange = { sliderValue = it },
-                onValueChangeFinished = { onRatingChange(sliderValue) },
-                valueRange = 0f..7f,
-                steps = 13,
+            FlipRatingControl(
+                rating = rating,
+                revision = revision,
                 enabled = name != null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = ratingDescription
-                    }
-            )
-            Text(
-                text = stringResource(R.string.review_rating_value, rating),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                onRatingChange = onRatingChange
             )
             Row(
                 modifier = Modifier
@@ -269,6 +263,103 @@ internal fun FlipReviewScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FlipRatingControl(
+    rating: Float,
+    revision: Int,
+    enabled: Boolean,
+    onRatingChange: (Float) -> Unit
+) {
+    var draft by remember(revision, rating) { mutableFloatStateOf(rating) }
+
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = 7
+    ) {
+        for (star in 1..7) {
+            val label = stringResource(R.string.review_rating_select_star, star)
+            IconButton(
+                onClick = { draft = star.toFloat() },
+                enabled = enabled,
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics {
+                        contentDescription = label
+                        selected = draft == star.toFloat()
+                    }
+            ) {
+                RatingStar(
+                    fill = (draft - (star - 1)).coerceIn(0f, 1f),
+                    enabled = enabled
+                )
+            }
+        }
+    }
+    Text(
+        text = stringResource(R.string.review_rating_draft, draft),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Row(
+        modifier = Modifier.padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val decreaseLabel = stringResource(R.string.review_rating_decrease)
+        val increaseLabel = stringResource(R.string.review_rating_increase)
+        OutlinedButton(
+            onClick = { draft = (draft - 0.5f).coerceAtLeast(0f) },
+            enabled = enabled && draft > 0f,
+            modifier = Modifier.semantics { contentDescription = decreaseLabel }
+        ) {
+            Text(stringResource(R.string.review_rating_decrease_short))
+        }
+        OutlinedButton(
+            onClick = { draft = (draft + 0.5f).coerceAtMost(7f) },
+            enabled = enabled && draft < 7f,
+            modifier = Modifier.semantics { contentDescription = increaseLabel }
+        ) {
+            Text(stringResource(R.string.review_rating_increase_short))
+        }
+    }
+    Button(
+        onClick = { onRatingChange(draft) },
+        enabled = enabled,
+        modifier = Modifier.padding(top = 8.dp)
+    ) {
+        Text(stringResource(R.string.review_rating_save))
+    }
+}
+
+@Composable
+private fun RatingStar(fill: Float, enabled: Boolean) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val alpha = if (enabled) 1f else 0.38f
+    Canvas(Modifier.size(28.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerRadius = size.minDimension / 2f - 1.dp.toPx()
+        val innerRadius = outerRadius * 0.4f
+        val path = Path().apply {
+            for (point in 0 until 10) {
+                val angle = -PI / 2 + point * PI / 5
+                val radius = if (point % 2 == 0) outerRadius else innerRadius
+                val x = center.x + (cos(angle) * radius).toFloat()
+                val y = center.y + (sin(angle) * radius).toFloat()
+                if (point == 0) moveTo(x, y) else lineTo(x, y)
+            }
+            close()
+        }
+        clipRect(right = size.width * fill) {
+            drawPath(path, activeColor, alpha = alpha)
+        }
+        drawPath(path, outlineColor, alpha = alpha, style = Stroke(width = 1.5.dp.toPx()))
     }
 }
 
