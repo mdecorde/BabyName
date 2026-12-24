@@ -385,7 +385,10 @@ private fun SavedRunCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.saved_runs_reset_scores)) },
+                            text = { Text(stringResource(
+                                if (MainActivity.settings.judgmentMode == ReviewJudgmentMode.STARS)
+                                    R.string.saved_runs_reset_scores else R.string.reset_reactions_action
+                            )) },
                             onClick = {
                                 runMenuExpanded = false
                                 onResetScores(project)
@@ -558,7 +561,7 @@ private fun BabyNameProject.toSavedRunSummary(context: android.content.Context):
         title = title,
         criteria = criteria,
         totalNames = nexts.size,
-        ratedNames = scores.size,
-        bestName = if (MainActivity.database.isLoaded) getBest()?.name else null
+        ratedNames = activeJudgmentScores(MainActivity.settings.judgmentMode, scores, reactions).size,
+        bestName = if (MainActivity.database.isLoaded) getBest(MainActivity.settings.judgmentMode)?.name else null
     )
 }

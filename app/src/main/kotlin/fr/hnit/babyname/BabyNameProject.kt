@@ -6,8 +6,8 @@
 package fr.hnit.babyname
 
 import android.content.Context
+import android.util.AtomicFile
 import java.io.File
-import java.io.FileOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.Serializable
@@ -35,10 +35,15 @@ class BabyNameProject() : Serializable {
     var nextsIndex = -1
     // Missing reference fields deserialize as null in projects saved before this field existed.
     private var removedNamesData: HashMap<Int, RemovedName>? = HashMap()
+    private var reactionsData: HashMap<Int, Reaction>? = HashMap()
 
     internal var removedNames: HashMap<Int, RemovedName>
         get() = removedNamesData ?: HashMap<Int, RemovedName>().also { removedNamesData = it }
         set(value) { removedNamesData = value }
+
+    internal var reactions: HashMap<Int, Reaction>
+        get() = reactionsData ?: HashMap<Int, Reaction>().also { reactionsData = it }
+        set(value) { reactionsData = value }
 
     fun getDisplayTitle(context: Context): String {
         return resolveRunTitle(title) {
@@ -75,6 +80,7 @@ class BabyNameProject() : Serializable {
         project.originsSelectionLogic = originsSelectionLogic
         project.pattern = pattern
         project.scores = HashMap(scores)
+        project.reactions = HashMap(reactions)
         project.nexts = nexts.toMutableList()
         project.nextsIndex = nextsIndex
         project.removedNames = HashMap(removedNames)
@@ -88,7 +94,17 @@ class BabyNameProject() : Serializable {
         }
     }
 
-    fun getBest(): BabyName? {
+    internal fun resetReactions() {
+        reactions.clear()
+        for ((id, entry) in removedNames.toMap()) {
+            removedNames[id] = entry.copy(reaction = null)
+        }
+    }
+
+    internal fun getBest(mode: ReviewJudgmentMode = ReviewJudgmentMode.STARS): BabyName? {
+        if (mode == ReviewJudgmentMode.REACTIONS) {
+            return getTop10(mode).firstOrNull()?.let { MainActivity.database.getName(it) }
+        }
         var bestScoreIndex = -1
         var bestScoreValue = 0f
 
@@ -140,9 +156,19 @@ class BabyNameProject() : Serializable {
                     // name deleted
                 }
                 needSaving = true
+            } else {
+                newScores[id] = score
             }
         }
         scores = newScores
+
+        val newReactions = HashMap<Int, Reaction>()
+        for ((id, reaction) in reactions) {
+            val newId = changeMap[id] ?: id
+            if (newId >= 0) newReactions[newId] = reaction
+            if (newId != id) needSaving = true
+        }
+        reactions = newReactions
 
         val newRemovedNames = HashMap<Int, RemovedName>()
         for ((id, removedName) in removedNames) {
@@ -274,11 +300,14 @@ class BabyNameProject() : Serializable {
         return true
     }
 
-    fun getTop10(): List<Int> {
-        val names = scores.keys.toMutableList()
+    internal fun getTop10(mode: ReviewJudgmentMode = ReviewJudgmentMode.STARS): List<Int> {
+        val activeScores = activeJudgmentScores(mode, scores, reactions)
+        val names = activeScores.keys.filter {
+            mode != ReviewJudgmentMode.REACTIONS || reactions[it] != Reaction.PASS
+        }.toMutableList()
 
         //Log.d("names before sort: "+names+" scores: "+scores);
-        names.sortWith { b1: Int, b2: Int -> (2 * ((scores[b2] ?: 0f) - (scores[b1] ?: 0f))).toInt() }
+        names.sortWith { b1: Int, b2: Int -> (activeScores[b2] ?: 0f).compareTo(activeScores[b1] ?: 0f) }
 
         //Log.d("names after sort: "+names);
         val min = min(10, names.size)
@@ -389,13 +418,11 @@ class BabyNameProject() : Serializable {
         fun readProject(filename: String, context: Context): BabyNameProject? {
             var project: BabyNameProject? = null
             try {
-                val fis = context.openFileInput(filename)
-                val ois = ObjectInputStream(fis)
-                project = ois.readObject() as BabyNameProject
-                fis.close()
+                ObjectInputStream(AtomicFile(File(context.filesDir, filename)).openRead()).use {
+                    project = it.readObject() as BabyNameProject
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
-                context.deleteFile(filename)
             }
             return project
         }
@@ -403,19 +430,17 @@ class BabyNameProject() : Serializable {
         fun storeProject(project: BabyNameProject, context: Context): Boolean {
             val fileName = project.iD + ".baby"
             try {
-                val file = File(context.filesDir, fileName)
-                if (file.exists() && file.isFile) {
-                    if (!file.delete()) {
-                        throw Exception("Failed to delete existing file: $fileName")
-                    }
+                val file = AtomicFile(File(context.filesDir, fileName))
+                val output = file.startWrite()
+                try {
+                    val serializer = ObjectOutputStream(output)
+                    serializer.writeObject(project)
+                    serializer.flush()
+                    file.finishWrite(output)
+                } catch (e: Exception) {
+                    file.failWrite(output)
+                    throw e
                 }
-                if (!file.createNewFile()) {
-                    throw Exception("Failed to create new file: $fileName")
-                }
-                val fos = FileOutputStream(file)
-                val serializer = ObjectOutputStream(fos)
-                serializer.writeObject(project)
-                fos.close()
 
                 project.needSaving = false
             } catch (e: Exception) {

@@ -35,13 +35,18 @@ import androidx.compose.ui.unit.dp
 internal data class TopNameRow(
     val name: String,
     val origins: String,
-    val score: Float
+    val score: Float,
+    val reaction: Reaction? = null
 )
 
-internal fun formatTopNames(names: List<TopNameRow>, emptyMessage: String): String {
+internal fun formatTopNames(
+    names: List<TopNameRow>,
+    emptyMessage: String,
+    reactionText: (Reaction) -> String = { it.name }
+): String {
     if (names.isEmpty()) return emptyMessage
     return buildString {
-        names.forEach { append("${it.name}: ${it.score}\n") }
+        names.forEach { append("${it.name}: ${it.reaction?.let(reactionText) ?: it.score}\n") }
     }
 }
 
@@ -50,6 +55,7 @@ internal fun formatTopNames(names: List<TopNameRow>, emptyMessage: String): Stri
 internal fun TopNamesScreen(
     title: String,
     names: List<TopNameRow>,
+    judgmentMode: ReviewJudgmentMode = ReviewJudgmentMode.STARS,
     onBack: () -> Unit,
     onCopy: () -> Unit
 ) {
@@ -92,7 +98,10 @@ internal fun TopNamesScreen(
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = stringResource(R.string.top_names_description),
+                text = stringResource(
+                    if (judgmentMode == ReviewJudgmentMode.STARS) R.string.top_names_description
+                    else R.string.top_reactions_description
+                ),
                 modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -100,7 +109,10 @@ internal fun TopNamesScreen(
             if (names.isEmpty()) {
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = stringResource(R.string.no_name_rated),
+                    text = stringResource(
+                        if (judgmentMode == ReviewJudgmentMode.STARS) R.string.no_name_rated
+                        else R.string.no_reactions_shortlist
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -141,7 +153,8 @@ internal fun TopNamesScreen(
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = stringResource(R.string.review_rating_value, name.score),
+                                        text = name.reaction?.let { stringResource(reactionLabel(it)) }
+                                            ?: stringResource(R.string.review_rating_value, name.score),
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                 }
