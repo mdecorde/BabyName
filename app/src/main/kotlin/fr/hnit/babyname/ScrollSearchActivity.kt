@@ -37,6 +37,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private var speechPreview: NameSpeechPreview? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,6 +87,12 @@ class ScrollSearchActivity : AppCompatActivity() {
                         onRatingChangeListener(nameId, rating)
                     },
                     onDetails = { name, details -> showNameDetails(name, details) },
+                    onSpeak = { name ->
+                        val preview = speechPreview ?: createNameSpeechPreview(this).also {
+                            speechPreview = it
+                        }
+                        preview.preview(name)
+                    },
                     onRemove = { nameId -> removeName(nameId) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
                 )
@@ -126,6 +133,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             return null
         }
 
+        speechPreview?.stop()
         val removedId = nexts.removeAt(position)
         val scoreBackup = scores.remove(removedId)
         val needSavingBackup = needSaving
@@ -266,6 +274,8 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     public override fun onStop() {
+        speechPreview?.close()
+        speechPreview = null
         if (needSaving) {
             val newNextsSet = HashSet(nexts)
             val newNexts = project.nexts.filter { newNextsSet.contains(it) }

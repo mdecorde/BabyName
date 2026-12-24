@@ -10,6 +10,7 @@ Features:
 * filter names with a regular-expression pattern and preview the number of matches
 * edit a saved run's filters later, keeping its existing names and ratings or rebuilding the list and resetting ratings
 * rate names in flip or scroll review modes, inspect name origins, and remove names with an undo option
+* listen to names in either review mode using the device's text-to-speech voice and language
 * sort names by similarity to highly rated names and view a run's top-rated names
 * clone, edit, reset, or delete saved runs
 * add to, replace, export, or reset the name database

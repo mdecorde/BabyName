@@ -27,6 +27,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     private var needSaving = false
     private val screenRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private var speechPreview: NameSpeechPreview? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +80,12 @@ open class FlipSearchActivity : AppCompatActivity() {
                     onPrevious = { previousName() },
                     onNext = { nextName() },
                     onRemove = { removeName() },
+                    onSpeak = { name ->
+                        val preview = speechPreview ?: createNameSpeechPreview(this).also {
+                            speechPreview = it
+                        }
+                        preview.preview(name)
+                    },
                     onRatingChange = { rating -> updateRating(rating) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
                 )
@@ -91,6 +98,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     }
 
     private fun updateName() {
+        speechPreview?.stop()
         currentBabyName = getCurrentName()
 
         if (currentBabyName == null && nexts.isEmpty()) {
@@ -267,6 +275,8 @@ open class FlipSearchActivity : AppCompatActivity() {
     }
 
     public override fun onStop() {
+        speechPreview?.close()
+        speechPreview = null
         if (needSaving) {
             project.nexts = nexts
             project.scores = scores

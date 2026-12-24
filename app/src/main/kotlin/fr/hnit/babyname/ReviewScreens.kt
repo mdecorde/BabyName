@@ -44,6 +44,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -103,6 +104,7 @@ internal fun FlipReviewScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onRemove: () -> (() -> Unit),
+    onSpeak: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
@@ -188,6 +190,7 @@ internal fun FlipReviewScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
+                            SpeakNameButton(name = name, onSpeak = onSpeak)
                             if (origins.isNotBlank()) {
                                 Text(
                                     text = origins,
@@ -300,6 +303,7 @@ internal fun ListReviewScreen(
     onSort: () -> Unit,
     onRatingChange: (Int, Float) -> Unit,
     onDetails: (String, String) -> Unit,
+    onSpeak: (String) -> Unit,
     onRemove: (Int) -> (() -> Unit)?,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
@@ -442,6 +446,7 @@ internal fun ListReviewScreen(
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
+                                SpeakNameButton(name = item.name, onSpeak = onSpeak)
                                 if (item.origins.isNotBlank()) {
                                     Text(
                                         text = item.origins,
@@ -480,6 +485,17 @@ internal fun ListReviewScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
+    val description = stringResource(R.string.speak_name_accessibility, name)
+    TextButton(
+        onClick = { onSpeak(name) },
+        modifier = Modifier.semantics { contentDescription = description }
+    ) {
+        Text(stringResource(R.string.speak_name))
     }
 }
 
