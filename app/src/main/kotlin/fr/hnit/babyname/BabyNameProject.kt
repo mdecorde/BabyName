@@ -20,7 +20,9 @@ import fr.hnit.babyname.BabyName.Gender
 class BabyNameProject() : Serializable {
     var needSaving = false
     var iD: String = UUID.randomUUID().toString()
+    var title: String? = null
     var genderSelection = GenderSelection.ALL
+    var includeNeutralNames = false
     var originsSelection = ArrayList<String>()
     var originsSelectionLogic = OriginsLogic.OR
     // A regular expression.
@@ -31,6 +33,19 @@ class BabyNameProject() : Serializable {
     var nexts = listOf<Int>()
     // Index into nexts, may be -1 .. (nexts.size - 1)
     var nextsIndex = -1
+
+    fun getDisplayTitle(context: Context): String {
+        return resolveRunTitle(title) {
+            buildRunTitle(
+                context,
+                genderSelection,
+                originsSelection,
+                originsSelectionLogic,
+                pattern.toString(),
+                includeNeutralNames
+            )
+        }
+    }
 
     enum class OriginsLogic {
         OR,
@@ -48,6 +63,8 @@ class BabyNameProject() : Serializable {
     fun cloneProject(): BabyNameProject {
         val project = BabyNameProject()
         project.genderSelection = genderSelection
+        project.includeNeutralNames = includeNeutralNames
+        project.title = title
         project.originsSelection = ArrayList(originsSelection)
         project.originsSelectionLogic = originsSelectionLogic
         project.pattern = pattern
@@ -140,8 +157,10 @@ class BabyNameProject() : Serializable {
         fun showGender(gender: Gender): Boolean {
             return when (genderSelection) {
                 GenderSelection.ALL -> gender == Gender.MALE || gender == Gender.FEMALE || gender == Gender.UNISEX
-                GenderSelection.MALE -> gender == Gender.MALE
-                GenderSelection.FEMALE -> gender == Gender.FEMALE
+                GenderSelection.MALE -> gender == Gender.MALE ||
+                    (includeNeutralNames && gender == Gender.UNISEX)
+                GenderSelection.FEMALE -> gender == Gender.FEMALE ||
+                    (includeNeutralNames && gender == Gender.UNISEX)
                 GenderSelection.NEUTRAL -> gender == Gender.UNISEX
             }
         }
@@ -191,7 +210,7 @@ class BabyNameProject() : Serializable {
             return false
         }
 
-        if (!name.origins.any { matchGender(genderSelection, it.gender) }) {
+        if (!name.origins.any { matchGender(genderSelection, it.gender, includeNeutralNames) }) {
             return false
         }
 
@@ -199,7 +218,9 @@ class BabyNameProject() : Serializable {
             if (originsSelectionLogic == OriginsLogic.OR) {
                 var originMatches = false
                 for (originName in originsSelection) {
-                    if (name.origins.any { it -> it.name == originName && matchGender(genderSelection, it.gender) }) {
+                    if (name.origins.any {
+                            it -> it.name == originName && matchGender(genderSelection, it.gender, includeNeutralNames)
+                        }) {
                         originMatches = true
                         break
                     }
@@ -212,7 +233,9 @@ class BabyNameProject() : Serializable {
 
             if (originsSelectionLogic == OriginsLogic.AND) {
                 for (origin in originsSelection) {
-                    if (!name.origins.any { it -> it.name == origin && matchGender(genderSelection, it.gender)}) {
+                    if (!name.origins.any {
+                            it -> it.name == origin && matchGender(genderSelection, it.gender, includeNeutralNames)
+                        }) {
                         return false
                     }
                 }
@@ -238,10 +261,16 @@ class BabyNameProject() : Serializable {
     }
 
     companion object {
+        private const val serialVersionUID = -8303271013051883667L
+
         const val DROP_RATE_PERCENT = 20
 
-        private fun matchGender(genderSelection: GenderSelection, gender: Gender): Boolean {
-            return when (genderSelection) {
+        private fun matchGender(
+            genderSelection: GenderSelection,
+            gender: Gender,
+            includeNeutralNames: Boolean
+        ): Boolean {
+            val matchesSelection = when (genderSelection) {
                 GenderSelection.ALL -> true
                 GenderSelection.MALE -> when (gender) {
                     Gender.MALE, Gender.MOSTLY_MALE, Gender.SOMEWHAT_MALE -> true
@@ -256,6 +285,80 @@ class BabyNameProject() : Serializable {
                     else -> false
                 }
             }
+            val matchesNeutral = includeNeutralNames &&
+                genderSelection != GenderSelection.ALL &&
+                genderSelection != GenderSelection.NEUTRAL &&
+                (gender == Gender.UNISEX ||
+                    gender == Gender.SOMEWHAT_MALE ||
+                    gender == Gender.SOMEWHAT_FEMALE)
+            return matchesSelection || matchesNeutral
+        }
+
+        internal fun buildRunTitle(
+            context: Context,
+            genderSelection: BabyNameProject.GenderSelection,
+            origins: List<String>,
+            originsLogic: BabyNameProject.OriginsLogic,
+            pattern: String,
+            includeNeutralNames: Boolean = false
+        ): String {
+            val gender = when (genderSelection) {
+                BabyNameProject.GenderSelection.ALL -> context.getString(R.string.run_title_all_genders)
+                BabyNameProject.GenderSelection.MALE -> context.getString(R.string.gender_male)
+                BabyNameProject.GenderSelection.FEMALE -> context.getString(R.string.gender_female)
+                BabyNameProject.GenderSelection.NEUTRAL -> context.getString(R.string.gender_neutral)
+            }
+            val originLabels = origins
+                .map { Origins.getLocaleOriginName(context, it) }
+                .sorted()
+            return formatRunTitle(
+                genderLabel = gender,
+                originLabels = originLabels,
+                originsLogic = originsLogic,
+                anyOriginLabel = context.getString(R.string.run_title_any_origin),
+                andLabel = context.getString(R.string.separator_and),
+                orLabel = context.getString(R.string.separator_or),
+                pattern = pattern,
+                patternLabelFormat = context.getString(R.string.run_title_pattern),
+                includeNeutralNames = includeNeutralNames &&
+                    (genderSelection == BabyNameProject.GenderSelection.MALE ||
+                        genderSelection == BabyNameProject.GenderSelection.FEMALE),
+                neutralNamesLabel = context.getString(R.string.run_title_neutral_names)
+            )
+        }
+
+        internal fun formatRunTitle(
+            genderLabel: String,
+            originLabels: List<String>,
+            originsLogic: BabyNameProject.OriginsLogic,
+            anyOriginLabel: String,
+            andLabel: String,
+            orLabel: String,
+            pattern: String,
+            patternLabelFormat: String,
+            includeNeutralNames: Boolean = false,
+            neutralNamesLabel: String = "neutral names"
+        ): String {
+            val originSummary = if (originLabels.isEmpty()) {
+                anyOriginLabel
+            } else {
+                val separator = if (originsLogic == BabyNameProject.OriginsLogic.AND) andLabel else orLabel
+                originLabels.joinToString(" $separator ")
+            }
+            val genderSummary = if (includeNeutralNames) {
+                "$genderLabel + $neutralNamesLabel"
+            } else {
+                genderLabel
+            }
+            val parts = mutableListOf(genderSummary, originSummary)
+            if (pattern != ".*") {
+                parts.add(String.format(patternLabelFormat, pattern))
+            }
+            return parts.joinToString(" · ")
+        }
+
+        internal fun resolveRunTitle(title: String?, fallback: () -> String): String {
+            return title?.trim()?.takeIf(String::isNotEmpty) ?: fallback()
         }
 
         fun readProject(filename: String, context: Context): BabyNameProject? {

@@ -324,27 +324,9 @@ class BabyNameDatabase {
 
         fun deserializeNames(text: String): ArrayList<BabyName> {
             val names = arrayListOf<BabyName>()
-            var lineNumber = 0
-
-            var offset = 0
-            var run = true
-            while (run) {
-                val lineEnd = text.indexOf("\n", offset)
-                val line = if (lineEnd >= 0) {
-                    val lineStart = offset
-                    offset = lineEnd + 1
-                    text.substring(lineStart, lineEnd)
-                } else if (offset <= text.length) {
-                    run = false
-                    text.substring(offset)
-                } else {
-                    break
-                }
-
-                lineNumber += 1
-
-                // Skip empty lines.
-                if (line.isEmpty() || line.startsWith("#")) {
+            for ((lineIndex, line) in text.lineSequence().withIndex()) {
+                val lineNumber = lineIndex + 1
+                if (line.isBlank() || line.startsWith("#")) {
                     continue
                 }
 
