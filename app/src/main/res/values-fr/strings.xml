@@ -45,6 +45,18 @@
     <string name="no_removed_names">Aucun prénom retiré à restaurer.</string>
     <string name="review_empty_restore_hint">Il ne reste aucun prénom. Utilisez le menu pour restaurer des prénoms retirés.</string>
     <string name="review_save_failed">Impossible d’enregistrer les modifications de la revue.</string>
+    <string name="backup_title">Sauvegarde et restauration</string>
+    <string name="backup_description">Sauvegardez les recherches, les prénoms ajoutés, la base de prénoms et les réglages. La sauvegarde n’est pas chiffrée ; conservez-la dans un endroit privé.</string>
+    <string name="backup_create">Créer une sauvegarde</string>
+    <string name="backup_restore">Restaurer une sauvegarde</string>
+    <string name="backup_back">Retour</string>
+    <string name="backup_confirm_title">Remplacer les données actuelles ?</string>
+    <plurals name="backup_confirm_message">
+        <item quantity="one">Cette sauvegarde contient %1$d recherche. La restauration remplace toutes les recherches, les prénoms ajoutés, la base de prénoms et les réglages actuels. Cette action est irréversible.</item>
+        <item quantity="other">Cette sauvegarde contient %1$d recherches. La restauration remplace toutes les recherches, les prénoms ajoutés, la base de prénoms et les réglages actuels. Cette action est irréversible.</item>
+    </plurals>
+    <string name="backup_error_title">Échec de la sauvegarde ou de la restauration</string>
+    <string name="backup_success_title">Opération terminée</string>
     <string name="about_app">Baby Name %s\n\nCette application vous permet de trouver le prénom préféré pour votre bébé parmi plus de 40 000 prénoms.\n\nCette application est entièrement open source (GPL 3.0 ou version ultérieure). Toute suggestion, aide ou question est la bienvenue. Consultez https://github.com/mdecorde/BabyName pour plus d\'informations.\n\nBase de données sous copyright 2007–2008 par Jörg MICHAEL, GFDL 1.2 ou version ultérieure.</string>
     <string name="about_button">À propos</string>
     <string name="about_genders_title">Légende</string>

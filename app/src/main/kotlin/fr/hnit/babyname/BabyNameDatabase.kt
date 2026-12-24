@@ -27,6 +27,7 @@ class BabyNameDatabase {
         private set
     internal val hasCustomNames: Boolean get() = customNames.isNotEmpty()
 
+    @Synchronized
     fun initialize(ctx: Context) {
         if (fileExists(ctx, DATABASE_PATH)) {
             Log.d(this, "initialize() loadDatabase")
@@ -38,7 +39,11 @@ class BabyNameDatabase {
         }
     }
 
+    @Synchronized
     fun resetDatabase(ctx: Context) {
+        check(!MainActivity.restoreInProgress.value && !MainActivity.restoreNeedsReload.value) {
+            "Cannot change the database during restore"
+        }
         // Overwrite database with database from assets.
         val csv = BufferedReader(InputStreamReader(ctx.assets.open("babynames_original.csv")))
             .use(BufferedReader::readText)
@@ -46,6 +51,7 @@ class BabyNameDatabase {
         loadDatabase(ctx)
     }
 
+    @Synchronized
     fun loadDatabase(ctx: Context) {
         val databaseBytes = readInternalFile(ctx, DATABASE_PATH)
         val databaseString = String(databaseBytes, Charsets.UTF_8)
@@ -72,10 +78,16 @@ class BabyNameDatabase {
         return allNames.size
     }
 
+    internal fun customNamesSnapshot(): List<String> = customNames.toList()
+
     fun findName(name: String): BabyName? =
         allNames.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
+    @Synchronized
     fun addCustomName(ctx: Context, input: String): BabyName {
+        check(!MainActivity.restoreInProgress.value && !MainActivity.restoreNeedsReload.value) {
+            "Cannot change the database during restore"
+        }
         val name = input.trim()
         require(isValidCustomName(name))
         findName(name)?.let { return it }
@@ -94,7 +106,11 @@ class BabyNameDatabase {
         return BabyName(allNames.size, name, emptyArray()).also { allNames.add(it) }
     }
 
+    @Synchronized
     fun addDatabase(ctx: Context, addDatabaseBytes: ByteArray) {
+        check(!MainActivity.restoreInProgress.value && !MainActivity.restoreNeedsReload.value) {
+            "Cannot change the database during restore"
+        }
         val addDatabaseString = String(addDatabaseBytes, 0, addDatabaseBytes.size)
         val databaseBytes = readInternalFile(ctx, DATABASE_PATH)
         val newNames = deserializeNames(addDatabaseString)
@@ -107,7 +123,11 @@ class BabyNameDatabase {
         }
     }
 
+    @Synchronized
     fun setDatabase(ctx: Context, databaseBytes: ByteArray) {
+        check(!MainActivity.restoreInProgress.value && !MainActivity.restoreNeedsReload.value) {
+            "Cannot change the database during restore"
+        }
         val databaseString = String(databaseBytes, 0, databaseBytes.size)
         val newNames = deserializeNames(databaseString)
         if (newNames.isNotEmpty()) {
@@ -161,10 +181,11 @@ class BabyNameDatabase {
     }
 
     // The input is expected to be a sorted and distinct list
+    @Synchronized
     fun setNames(newNamesInput: ArrayList<BabyName>) {
-        val newNames = buildNameList(newNamesInput, legacyReload = false)
+        val newNames = buildNameList(newNamesInput, customNames, legacyReload = false)
         legacyReloadNames = if (customNames.isEmpty()) newNames.map { it.name }
-            else buildNameList(newNamesInput, legacyReload = true).map { it.name }
+            else buildNameList(newNamesInput, customNames, legacyReload = true).map { it.name }
 
         if (allNames.isNotEmpty()) {
             val map = HashMap<Int, Int>()
@@ -181,7 +202,9 @@ class BabyNameDatabase {
         isLoaded = true
     }
 
-    private fun buildNameList(input: List<BabyName>, legacyReload: Boolean): ArrayList<BabyName> {
+    internal fun buildNameList(
+        input: List<BabyName>, customNames: List<String>, legacyReload: Boolean
+    ): ArrayList<BabyName> {
         val newNamesInput = input.map { BabyName(it.id, it.name, it.origins) }.toMutableList()
         newNamesInput.sortBy { it.name }
 
@@ -207,6 +230,9 @@ class BabyNameDatabase {
 
     internal fun namesInIdOrder(): List<String> = allNames.map { it.name }
 
+    internal fun buildLegacyNames(input: ArrayList<BabyName>, customNames: List<String>): ArrayList<BabyName> =
+        buildNameList(input, customNames, legacyReload = true)
+
     fun getAllOriginNames(): HashSet<String> {
         val all = HashSet<String>()
         for (name in allNames) {
@@ -219,7 +245,7 @@ class BabyNameDatabase {
 
     companion object {
         const val DATABASE_PATH = "babynames.csv"
-        private const val CUSTOM_NAMES_PATH = "custom_names.json"
+        internal const val CUSTOM_NAMES_PATH = "custom_names.json"
 
         internal fun isValidCustomName(name: String): Boolean =
             name.isNotBlank() && name.none { it.isISOControl() }

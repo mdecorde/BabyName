@@ -16,6 +16,15 @@ Features:
 * sort names by similarity to highly rated names and view a run's top-rated names
 * clone, edit, reset, or delete saved runs
 * add to, replace, export, or reset the name database
+* manually back up and restore saved runs, custom names, the current name database, and settings
+
+## Backup and restore
+
+Open **Settings → Backup and restore** to save a ZIP file with the Android document picker. The backup is not encrypted and may contain private choices and ratings; store it somewhere private. Database CSV export remains a separate feature.
+
+Restore validates the selected backup and asks for confirmation before replacing all current runs, the database, and settings. It does not merge data. The versioned backup format is separate from the app's existing `.baby` files; older app versions may not be able to read newer backups. If an app version adds data that this backup format does not yet support, backup and restore are blocked rather than silently dropping it.
+
+Backup format version 4 is a ZIP containing `manifest.json` (format and app version), `babynames.csv`, `custom_names.json`, `settings.json`, `projects.json`, and `recovery.json`. Runs include their IDs, filters, candidate order, position, independent ratings and reactions, removed-name history, and name ID layout version; settings include the review mode. Deferred name-ID recovery snapshots and recovery history are included. Recovery originals are preserved as validated project data and regenerated when restored, so their serialized bytes need not be identical. Versions 1–3 can also be restored using their legacy name ordering; versions 1 and 2 have no reactions and default to stars. Unknown formats and unexpected entries are rejected. The archive and total expanded contents are each limited to 64 MiB, with a 32 MiB limit per entry.
 
 Names created in review are stored separately from the imported name database, without origin
 or gender information. Database export and reset affect the imported collection, not these names.

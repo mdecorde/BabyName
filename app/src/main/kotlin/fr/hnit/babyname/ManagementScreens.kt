@@ -53,7 +53,8 @@ internal fun SettingsScreen(
     onJudgmentModeChanged: (ReviewJudgmentMode) -> Unit,
     onNextOnRatingChanged: (Boolean) -> Unit,
     onBack: () -> Unit,
-    onDatabase: () -> Unit
+    onDatabase: () -> Unit,
+    onBackup: () -> Unit
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -153,6 +154,13 @@ internal fun SettingsScreen(
                 shape = RoundedCornerShape(13.dp)
             ) {
                 Text(stringResource(R.string.menu_database))
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onBackup,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text(stringResource(R.string.backup_title))
             }
         }
     }

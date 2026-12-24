@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.compose.runtime.mutableStateOf
 import fr.hnit.babyname.ui.theme.BabyNameTheme
 
@@ -58,9 +59,29 @@ class SettingsActivity : AppCompatActivity() {
                     onBack = { finish() },
                     onDatabase = {
                         startActivity(Intent(this, DatabaseActivity::class.java))
+                    },
+                    onBackup = {
+                        startActivity(Intent(this, BackupActivity::class.java))
                     }
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (MainActivity.restoreNeedsReload.value && !MainActivity.restoreInProgress.value) {
+            try {
+                MainActivity.reloadData(applicationContext)
+                MainActivity.restoreNeedsReload.value = false
+            } catch (e: Exception) {
+                AlertDialog.Builder(this).setTitle(R.string.backup_error_title)
+                    .setMessage(e.localizedMessage).setCancelable(false)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> finish() }.show()
+                return
+            }
+        }
+        nextOnRating.value = MainActivity.settings.nextOnRating
+        judgmentMode.value = MainActivity.settings.judgmentMode
     }
 }
