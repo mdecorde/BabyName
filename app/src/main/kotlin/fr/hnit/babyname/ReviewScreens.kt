@@ -7,6 +7,8 @@ package fr.hnit.babyname
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,15 +29,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -54,10 +60,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -74,8 +83,31 @@ internal enum class ReviewMenuAction {
     JUMP_START,
     JUMP_END,
     ABORT,
+    EDIT_FILTERS,
     SETTINGS,
     TOP_NAMES
+}
+
+internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = when (mode) {
+    NameReviewMode.FLIP -> listOf(
+        ReviewMenuAction.SHUFFLE,
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.JUMP_START,
+        ReviewMenuAction.JUMP_END,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
+    NameReviewMode.SCROLL -> listOf(
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
 }
 
 internal data class ReviewListItem(
@@ -94,6 +126,7 @@ internal fun FlipReviewScreen(
     name: String?,
     origins: String,
     details: String,
+    meaning: NameMeaningMatch?,
     position: Int,
     total: Int,
     revision: Int,
@@ -105,22 +138,14 @@ internal fun FlipReviewScreen(
     onNext: () -> Unit,
     onRemove: () -> (() -> Unit),
     onSpeak: (String) -> Unit,
+    onSearchWiktionary: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.SHUFFLE,
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.JUMP_START,
-            ReviewMenuAction.JUMP_END,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.FLIP),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -209,6 +234,35 @@ internal fun FlipReviewScreen(
                                     textAlign = TextAlign.Center
                                 )
                             }
+                            meaning?.let { match ->
+                                val meaningText = if (match.matchType == NameMeaningMatchType.VARIANT) {
+                                    stringResource(
+                                        R.string.review_name_meaning_variant,
+                                        match.sourceName.replaceFirstChar { it.titlecase() },
+                                        match.meaning
+                                    )
+                                } else {
+                                    stringResource(R.string.review_name_meaning, match.meaning)
+                                }
+                                Text(
+                                    text = meaningText,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            if (meaning == null) {
+                                TextButton(
+                                    onClick = { onSearchWiktionary(name) },
+                                    modifier = Modifier.padding(top = 8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.review_search_wiktionary),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -293,14 +347,14 @@ internal fun FlipReviewScreen(
 @Composable
 internal fun ListReviewScreen(
     title: String,
-    searchText: String,
+    filters: ReviewFilters,
+    origins: List<String>,
     matchCount: Int,
     total: Int,
     sortRevision: Int,
     items: List<ReviewListItem>,
     onBack: () -> Unit,
-    onSearchTextChange: (String) -> Unit,
-    onSort: () -> Unit,
+    onFiltersChange: (ReviewFilters) -> Unit,
     onRatingChange: (Int, Float) -> Unit,
     onDetails: (String, String) -> Unit,
     onSpeak: (String) -> Unit,
@@ -310,13 +364,7 @@ internal fun ListReviewScreen(
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.SCROLL),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -326,38 +374,47 @@ internal fun ListReviewScreen(
         }
         val removedMessage = stringResource(R.string.name_was_removed)
         val undoLabel = stringResource(R.string.undo)
+        var showFilters by rememberSaveable { mutableStateOf(false) }
+        if (showFilters) {
+            ReviewFilterSheet(
+                filters = filters,
+                origins = origins,
+                onChange = onFiltersChange,
+                onDismiss = { showFilters = false }
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            OutlinedButton(
+                onClick = { showFilters = true },
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = onSearchTextChange,
-                    modifier = Modifier.weight(1f),
-                    label = { Text(stringResource(R.string.pattern)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp)
-                )
-                OutlinedButton(
-                    onClick = onSort,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(13.dp)
-                ) {
-                    Text(stringResource(R.string.button_sort))
-                }
+                Text(stringResource(if (filters.hasChanges()) R.string.review_filters_active else R.string.review_filters))
             }
             Text(
-                text = stringResource(R.string.review_match_count, matchCount, total),
+                text = stringResource(R.string.review_visible_count, items.size, total),
                 modifier = Modifier.padding(vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (filters.pattern.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.review_pattern_count, matchCount, items.size),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (items.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.review_no_filter_results),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
@@ -501,6 +558,156 @@ private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun ReviewFilterSheet(
+    filters: ReviewFilters,
+    origins: List<String>,
+    onChange: (ReviewFilters) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(stringResource(R.string.review_filters), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.review_filter_scope), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChange(ReviewFilters()) }) {
+                    Text(stringResource(R.string.review_clear_filters))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.ok))
+                }
+            }
+            OutlinedTextField(
+                value = filters.pattern,
+                onValueChange = { onChange(filters.copy(pattern = it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.pattern)) },
+                supportingText = { Text(stringResource(R.string.review_pattern_help)) },
+                singleLine = true
+            )
+            Text(stringResource(R.string.genre), style = MaterialTheme.typography.titleMedium)
+            val genders = listOf(
+                BabyNameProject.GenderSelection.ALL to R.string.gender_all,
+                BabyNameProject.GenderSelection.MALE to R.string.gender_male,
+                BabyNameProject.GenderSelection.FEMALE to R.string.gender_female,
+                BabyNameProject.GenderSelection.NEUTRAL to R.string.gender_neutral
+            )
+            genders.forEach { (gender, label) ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(
+                        selected = filters.gender == gender,
+                        role = Role.RadioButton,
+                        onClick = {
+                            onChange(filters.copy(
+                                gender = gender,
+                                includeNeutral = filters.includeNeutral &&
+                                    gender != BabyNameProject.GenderSelection.ALL &&
+                                    gender != BabyNameProject.GenderSelection.NEUTRAL
+                            ))
+                        }
+                    ).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = filters.gender == gender, onClick = null)
+                    Text(stringResource(label), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            if (filters.gender == BabyNameProject.GenderSelection.MALE ||
+                filters.gender == BabyNameProject.GenderSelection.FEMALE
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(
+                        value = filters.includeNeutral,
+                        role = Role.Checkbox,
+                        onValueChange = { onChange(filters.copy(includeNeutral = it)) }
+                    ).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = filters.includeNeutral, onCheckedChange = null)
+                    Text(stringResource(R.string.include_neutral_names), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            Text(stringResource(R.string.origins), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.origins_logic_description), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.review_origin_count, filters.origins.size),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BabyNameProject.OriginsLogic.entries.forEach { logic ->
+                    FilterChip(
+                        selected = filters.originsLogic == logic,
+                        onClick = { onChange(filters.copy(originsLogic = logic)) },
+                        label = {
+                            Text(stringResource(if (logic == BabyNameProject.OriginsLogic.OR) {
+                                R.string.review_origin_any
+                            } else {
+                                R.string.review_origin_all
+                            }))
+                        }
+                    )
+                }
+            }
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                origins.forEach { origin ->
+                    val checked = origin in filters.origins
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(
+                            value = checked,
+                            role = Role.Checkbox,
+                            onValueChange = { selected ->
+                                onChange(filters.copy(origins = if (selected) filters.origins + origin else filters.origins - origin))
+                            }
+                        ).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Text(Origins.getLocaleOriginName(context, origin), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+            Text(stringResource(R.string.button_sort), style = MaterialTheme.typography.titleMedium)
+            ReviewSort.entries.forEach { sort ->
+                val label = when (sort) {
+                    ReviewSort.RELEVANCE -> R.string.review_sort_relevance
+                    ReviewSort.NAME_ASCENDING -> R.string.review_sort_name_ascending
+                    ReviewSort.NAME_DESCENDING -> R.string.review_sort_name_descending
+                    ReviewSort.RATING_DESCENDING -> R.string.review_sort_rating_descending
+                    ReviewSort.RATING_ASCENDING -> R.string.review_sort_rating_ascending
+                }
+                Row(
+                    Modifier.fillMaxWidth().selectable(
+                        selected = filters.sort == sort,
+                        role = Role.RadioButton,
+                        onClick = { onChange(filters.copy(sort = sort)) }
+                    ).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = filters.sort == sort, onClick = null)
+                    Text(stringResource(label), modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChange(ReviewFilters()) }) {
+                    Text(stringResource(R.string.review_clear_filters))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.ok))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun ReviewSurface(
     title: String,
     onBack: () -> Unit,
@@ -594,6 +801,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)
+    ReviewMenuAction.EDIT_FILTERS -> stringResource(R.string.saved_runs_edit_filters)
     ReviewMenuAction.SETTINGS -> stringResource(R.string.menu_settings)
     ReviewMenuAction.TOP_NAMES -> stringResource(R.string.saved_runs_top_names)
 }
