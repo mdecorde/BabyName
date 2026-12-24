@@ -6,8 +6,6 @@
 package fr.hnit.babyname
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -194,35 +192,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
     }
 
     fun doShowTop10(project: BabyNameProject) {
-        val ids = project.getTop10()
-
-        val buffer = StringBuffer()
-        for (id in ids) {
-            buffer.append("${database.getName(id).name}: ${project.scores[id]}\n")
-        }
-
-        if (ids.isEmpty()) {
-            buffer.append(getString(R.string.no_name_rated))
-        }
-
-        builder.setTitle(R.string.top_title)
-        builder.setMessage(buffer.toString())
-
-        builder.setPositiveButton(R.string.ok) { dialog, _ -> dialog.dismiss() }
-
-        if (ids.isNotEmpty()) {
-            builder.setNegativeButton(R.string.copy) { _, _ ->
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("baby top10", buffer.toString())
-                clipboard.setPrimaryClip(clip)
-                Toast.makeText(this, R.string.text_copied, Toast.LENGTH_LONG).show()
-            }
-        }
-
-        val alert = builder.create()
-        alert.show()
-
-        //Toast.makeText(this, buffer.toString(), Toast.LENGTH_LONG).show();
+        startActivity(TopNamesActivity.createIntent(this, project))
     }
 
     fun doFlipSearch(project: BabyNameProject) {

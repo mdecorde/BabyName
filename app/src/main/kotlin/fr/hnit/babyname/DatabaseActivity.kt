@@ -10,13 +10,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.view.View
-import android.widget.Button
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableStateOf
 import fr.hnit.babyname.BabyNameDatabase.Companion.DATABASE_PATH
 import fr.hnit.babyname.BabyNameSettings.Companion.readInternalFile
 import java.io.ByteArrayOutputStream
@@ -26,10 +26,7 @@ import kotlin.concurrent.thread
 
 class DatabaseActivity : AppCompatActivity() {
     private lateinit var builder: AlertDialog.Builder
-    private lateinit var addButton: Button
-    private lateinit var replaceButton: Button
-    private lateinit var exportButton: Button
-    private lateinit var resetButton: Button
+    private val isBusy = mutableStateOf(false)
 
     private fun showErrorMessage(title: String, message: String) {
         builder.setTitle(title)
@@ -41,51 +38,39 @@ class DatabaseActivity : AppCompatActivity() {
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_database)
-
+        supportActionBar?.hide()
         builder = AlertDialog.Builder(this, R.style.AlertDialogTheme)
 
-        addButton = findViewById(R.id.AddButton)
-        replaceButton = findViewById(R.id.ReplaceButton)
-        exportButton = findViewById(R.id.ExportButton)
-        resetButton = findViewById(R.id.ResetButton)
-
-        addButton.setOnClickListener { v: View? ->
-            val intent = Intent(Intent.ACTION_GET_CONTENT)
-            intent.addCategory(Intent.CATEGORY_OPENABLE)
-            intent.type = "text/*"
-            addFileLauncher.launch(intent)
+        setContent {
+            fr.hnit.babyname.ui.theme.BabyNameTheme {
+                DatabaseScreen(
+                    busy = isBusy.value,
+                    onBack = { finish() },
+                    onAdd = { launchDatabasePicker(addFileLauncher) },
+                    onReplace = { launchDatabasePicker(replaceFileLauncher) },
+                    onExport = { launchExportPicker() },
+                    onReset = { resetDatabase() }
+                )
+            }
         }
+    }
 
-        replaceButton.setOnClickListener { v: View? ->
-            val intent = Intent(Intent.ACTION_GET_CONTENT)
-            intent.addCategory(Intent.CATEGORY_OPENABLE)
-            intent.type = "text/*"
-            replaceFileLauncher.launch(intent)
-        }
+    private fun launchDatabasePicker(
+        launcher: androidx.activity.result.ActivityResultLauncher<Intent>
+    ) {
+        val intent = Intent(Intent.ACTION_GET_CONTENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "text/*"
+        launcher.launch(intent)
+    }
 
-        exportButton.setOnClickListener {
-            val timestamp = SimpleDateFormat("yyyy-MM-dd-hh-mm").format(Date());
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-            intent.addCategory(Intent.CATEGORY_OPENABLE)
-            intent.putExtra(Intent.EXTRA_TITLE, "baby-names-${timestamp}.csv")
-            intent.type = "text/*"
-            exportFileLauncher.launch(intent)
-        }
-
-        resetButton.setOnClickListener {
-            builder
-                .setTitle("Reset")
-                .setMessage("Really reset Database?")
-                .setPositiveButton(R.string.button_reset) { dialog, id ->
-                    resetDatabase()
-                }.setNegativeButton(R.string.button_abort) { dialog, id ->
-                    dialog.dismiss()
-                }
-
-            val dialog = builder.create()
-            dialog.show()
-        }
+    private fun launchExportPicker() {
+        val timestamp = SimpleDateFormat("yyyy-MM-dd-hh-mm").format(Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.putExtra(Intent.EXTRA_TITLE, "baby-names-${timestamp}.csv")
+        intent.type = "text/*"
+        exportFileLauncher.launch(intent)
     }
 
     private var addFileLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -93,11 +78,11 @@ class DatabaseActivity : AppCompatActivity() {
             val intent = result.data ?: return@registerForActivityResult
             val uri = intent.data ?: return@registerForActivityResult
 
-            enableButtons(false)
+            setBusy(true)
 
             thread(start = true) {
                 importDatabase(uri, true)
-                runOnUiThread { enableButtons(true) }
+                runOnUiThread { setBusy(false) }
             }
         }
     }
@@ -107,11 +92,11 @@ class DatabaseActivity : AppCompatActivity() {
             val intent = result.data ?: return@registerForActivityResult
             val uri = intent.data ?: return@registerForActivityResult
 
-            enableButtons(false)
+            setBusy(true)
 
             thread(start = true) {
                 importDatabase(uri, false)
-                runOnUiThread { enableButtons(true) }
+                runOnUiThread { setBusy(false) }
             }
         }
     }
@@ -121,7 +106,7 @@ class DatabaseActivity : AppCompatActivity() {
             val intent = result.data ?: return@registerForActivityResult
             val uri: Uri = intent.data ?: return@registerForActivityResult
 
-            enableButtons(false)
+            setBusy(true)
 
             thread(start = true) {
                 try {
@@ -140,14 +125,14 @@ class DatabaseActivity : AppCompatActivity() {
                 }
 
                 runOnUiThread {
-                    enableButtons(true)
+                    setBusy(false)
                 }
             }
         }
     }
 
     private fun resetDatabase() {
-        enableButtons(false)
+        setBusy(true)
 
         thread(start = true) {
             try {
@@ -163,16 +148,13 @@ class DatabaseActivity : AppCompatActivity() {
             }
 
             runOnUiThread {
-                enableButtons(true)
+                setBusy(false)
             }
         }
     }
 
-    private fun enableButtons(enable: Boolean) {
-        for (button in listOf(addButton, replaceButton, exportButton, resetButton)) {
-            button.alpha = if (enable) { 1.0f } else { .5f }
-            button.isClickable = enable
-        }
+    private fun setBusy(busy: Boolean) {
+        isBusy.value = busy
     }
 
     private fun importDatabase(uri: Uri, doAdd: Boolean) {

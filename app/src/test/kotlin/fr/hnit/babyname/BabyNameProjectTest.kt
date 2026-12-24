@@ -240,6 +240,16 @@ class BabyNameProjectTest {
     }
 
     @Test
+    fun topNamesAreOrderedByScoreAndLimitedToTen() {
+        val project = BabyNameProject()
+        for (nameId in 0..11) {
+            project.scores[nameId] = nameId.toFloat()
+        }
+
+        assertEquals((11 downTo 2).toList(), project.getTop10())
+    }
+
+    @Test
     fun serializedProjectRoundTripPreservesSavedRunState() {
         val project = BabyNameProject()
         project.title = "French favorites"
