@@ -7,12 +7,14 @@ package fr.hnit.babyname
 
 import android.os.Bundle
 import android.widget.CompoundButton
+import androidx.activity.enableEdgeToEdge
 import com.google.android.material.switchmaterial.SwitchMaterial
 import androidx.appcompat.app.AppCompatActivity
 
 class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_settings)
         setTitle(R.string.menu_settings)
 
