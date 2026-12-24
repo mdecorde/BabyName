@@ -243,6 +243,9 @@
     <string name="review_rating_label">Votre note · de 0 à 7 étoiles</string>
     <string name="review_rating_value">%1$.1f / 7</string>
     <string name="review_rating_accessibility">Noter %1$s</string>
+    <string name="speak_name">Écouter</string>
+    <string name="speak_name_accessibility">Écouter %1$s</string>
+    <string name="speech_unavailable">La synthèse vocale est indisponible. Vérifiez les paramètres de synthèse vocale de votre appareil, puis réessayez.</string>
     <string name="name_meaning_sources">Significations et alias issus de bluzi/name-db (licence MIT ; copyright 2017 Eliran Pe\'er) : https://github.com/bluzi/name-db. Relations de variante issues des jeux de données Onomaverse v2026.10 (CC BY 4.0). Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0.</string>
     <string name="review_match_count">%1$d prénoms correspondants sur %2$d</string>
     <string name="review_filters">Filtres et tri</string>

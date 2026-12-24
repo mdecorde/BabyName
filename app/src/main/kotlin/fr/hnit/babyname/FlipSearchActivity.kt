@@ -33,6 +33,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     private var handoff = ReviewEditHandoff()
     private val screenRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private var speechPreview: NameSpeechPreview? = null
     private val editProject = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -104,6 +105,12 @@ open class FlipSearchActivity : AppCompatActivity() {
                     onPrevious = { previousName() },
                     onNext = { nextName() },
                     onRemove = { removeName() },
+                    onSpeak = { name ->
+                        val preview = speechPreview ?: createNameSpeechPreview(this).also {
+                            speechPreview = it
+                        }
+                        preview.preview(name)
+                    },
                     onSearchWiktionary = { name -> searchWiktionary(name) },
                     onRatingChange = { rating -> updateRating(rating) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
@@ -140,6 +147,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     }
 
     private fun updateName() {
+        speechPreview?.stop()
         currentBabyName = getCurrentName()
 
         if (currentBabyName == null && nexts.isEmpty()) {
@@ -356,6 +364,8 @@ open class FlipSearchActivity : AppCompatActivity() {
     }
 
     public override fun onStop() {
+        speechPreview?.close()
+        speechPreview = null
         if (needSaving && !handoff.editorOpen) {
             saveFlipReview(project, nexts, scores, nextsIndex)
             MainActivity.instance?.updateView()
