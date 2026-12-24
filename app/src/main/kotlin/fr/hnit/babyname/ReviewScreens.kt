@@ -8,14 +8,15 @@ package fr.hnit.babyname
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,7 +53,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -62,31 +64,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal enum class ReviewMenuAction {
@@ -133,7 +151,8 @@ internal data class ReviewListItem(
     val details: String,
     val score: Float,
     val matchRanges: List<ReviewMatch>,
-    val reaction: Reaction? = null
+    val reaction: Reaction? = null,
+    val meaning: NameMeaningMatch? = null
 )
 
 internal fun findReviewCandidates(candidates: List<Pair<Int, String>>, query: String): List<Pair<Int, String>> {
@@ -173,6 +192,7 @@ internal fun FlipReviewScreen(
 ) {
     ReviewSurface(
         title = title,
+        subtitle = stringResource(R.string.review_visible_count, if (name == null) 0 else 1, total),
         onBack = onBack,
         menuActions = reviewMenuActions(NameReviewMode.FLIP),
         onMenuAction = onMenuAction,
@@ -236,13 +256,34 @@ internal fun FlipReviewScreen(
                                 textAlign = TextAlign.Center
                             )
                         } else {
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            SpeakNameButton(name = name, onSpeak = onSpeak)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = name,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                SpeakNameButton(name = name, onSpeak = onSpeak)
+                            }
+                            meaning?.let { MeaningText(it) }
+                            if (meaning == null) {
+                                TextButton(
+                                    onClick = { onSearchWiktionary(name) },
+                                    modifier = Modifier.padding(top = 8.dp)
+                                ) {
+                                    Text(stringResource(R.string.review_search_wiktionary), textAlign = TextAlign.Center)
+                                }
+                            }
+                            if (details.isNotBlank()) {
+                                Text(
+                                    text = details.trimEnd(),
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             if (origins.isNotBlank()) {
                                 Text(
                                     text = origins,
@@ -252,64 +293,25 @@ internal fun FlipReviewScreen(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                            if (details.isNotBlank()) {
-                                Text(
-                                    text = details,
-                                    modifier = Modifier.padding(top = 12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            meaning?.let { match ->
-                                val meaningText = if (match.matchType == NameMeaningMatchType.VARIANT) {
-                                    stringResource(
-                                        R.string.review_name_meaning_variant,
-                                        match.sourceName.replaceFirstChar { it.titlecase() },
-                                        match.meaning
-                                    )
-                                } else {
-                                    stringResource(R.string.review_name_meaning, match.meaning)
-                                }
-                                Text(
-                                    text = meaningText,
-                                    modifier = Modifier.padding(top = 12.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            if (meaning == null) {
-                                TextButton(
-                                    onClick = { onSearchWiktionary(name) },
-                                    modifier = Modifier.padding(top = 8.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.review_search_wiktionary),
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
                         }
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = stringResource(
-                        if (judgmentMode == ReviewJudgmentMode.STARS) R.string.review_rating_label
-                        else R.string.settings_reactions
-                    ),
-                    modifier = Modifier.padding(top = 20.dp),
-                    style = MaterialTheme.typography.titleMedium
-                )
                 if (judgmentMode == ReviewJudgmentMode.STARS) {
+                    Text(
+                        text = stringResource(R.string.review_rating_label),
+                        modifier = Modifier.padding(top = 20.dp),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                     FlipRatingControl(
                         rating = rating,
                         revision = revision,
                         enabled = name != null,
+                        name = name.orEmpty(),
                         onRatingChange = onRatingChange
                     )
                 } else {
+                    Spacer(Modifier.height(20.dp))
                     ReactionControl(name.orEmpty(), reaction, name != null, onReactionChange)
                 }
                 Row(
@@ -365,38 +367,74 @@ internal fun FlipReviewScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FlipRatingControl(
     rating: Float,
     revision: Int,
     enabled: Boolean,
+    name: String = "",
     onRatingChange: (Float) -> Unit
 ) {
     var draft by remember(revision, rating) { mutableFloatStateOf(rating) }
-
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        maxItemsInEachRow = 7
+    val description = stringResource(R.string.review_rating_accessibility, name)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(draft, 0f..7f, 13)
+                if (!enabled) disabled()
+                else setProgress { value ->
+                    val next = (value.coerceIn(0f, 7f) * 2).roundToInt() / 2f
+                    draft = next
+                    onRatingChange(next)
+                    true
+                }
+            }
+            .pointerInput(enabled, revision, rtl) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dragging = false
+                    var cancelled = down.isConsumed
+                    var finished = false
+                    while (!finished && !cancelled) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || change.isConsumed) {
+                            cancelled = true
+                        } else {
+                            val position = change.position
+                            val delta = position - down.position
+                            if (!dragging && abs(delta.y) > viewConfiguration.touchSlop &&
+                                abs(delta.y) > abs(delta.x)
+                            ) {
+                                cancelled = true
+                            } else {
+                                if (!dragging && abs(delta.x) > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    change.consume()
+                                    draft = ratingForPosition(position.x, size.width.toFloat(), rtl)
+                                }
+                                if (!change.pressed) {
+                                    change.consume()
+                                    draft = ratingForPosition(position.x, size.width.toFloat(), rtl)
+                                    onRatingChange(draft)
+                                    finished = true
+                                }
+                            }
+                        }
+                    }
+                    if (cancelled) draft = rating
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically
     ) {
         for (star in 1..7) {
-            val label = stringResource(R.string.review_rating_select_star, star)
-            IconButton(
-                onClick = { draft = star.toFloat() },
-                enabled = enabled,
-                modifier = Modifier
-                    .size(48.dp)
-                    .semantics {
-                        contentDescription = label
-                        selected = draft == star.toFloat()
-                    }
-            ) {
-                RatingStar(
-                    fill = (draft - (star - 1)).coerceIn(0f, 1f),
-                    enabled = enabled
-                )
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                RatingStar((draft - (star - 1)).coerceIn(0f, 1f), enabled)
             }
         }
     }
@@ -405,35 +443,12 @@ internal fun FlipRatingControl(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Row(
-        modifier = Modifier.padding(top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val decreaseLabel = stringResource(R.string.review_rating_decrease)
-        val increaseLabel = stringResource(R.string.review_rating_increase)
-        OutlinedButton(
-            onClick = { draft = (draft - 0.5f).coerceAtLeast(0f) },
-            enabled = enabled && draft > 0f,
-            modifier = Modifier.semantics { contentDescription = decreaseLabel }
-        ) {
-            Text(stringResource(R.string.review_rating_decrease_short))
-        }
-        OutlinedButton(
-            onClick = { draft = (draft + 0.5f).coerceAtMost(7f) },
-            enabled = enabled && draft < 7f,
-            modifier = Modifier.semantics { contentDescription = increaseLabel }
-        ) {
-            Text(stringResource(R.string.review_rating_increase_short))
-        }
-    }
-    Button(
-        onClick = { onRatingChange(draft) },
-        enabled = enabled,
-        modifier = Modifier.padding(top = 8.dp)
-    ) {
-        Text(stringResource(R.string.review_rating_save))
-    }
+}
+
+internal fun ratingForPosition(x: Float, width: Float, rtl: Boolean): Float {
+    if (width <= 0f) return 0f
+    val fraction = (x / width).coerceIn(0f, 1f).let { if (rtl) 1f - it else it }
+    return (fraction * 14).roundToInt() / 2f
 }
 
 @Composable
@@ -441,7 +456,8 @@ private fun RatingStar(fill: Float, enabled: Boolean) {
     val activeColor = MaterialTheme.colorScheme.primary
     val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant
     val alpha = if (enabled) 1f else 0.38f
-    Canvas(Modifier.size(28.dp)) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(Modifier.fillMaxWidth().height(28.dp)) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val outerRadius = size.minDimension / 2f - 1.dp.toPx()
         val innerRadius = outerRadius * 0.4f
@@ -455,7 +471,12 @@ private fun RatingStar(fill: Float, enabled: Boolean) {
             }
             close()
         }
-        clipRect(right = size.width * fill) {
+        val left = center.x - outerRadius
+        val right = center.x + outerRadius
+        clipRect(
+            left = if (rtl) right - 2 * outerRadius * fill else left,
+            right = if (rtl) right else left + 2 * outerRadius * fill
+        ) {
             drawPath(path, activeColor, alpha = alpha)
         }
         drawPath(path, outlineColor, alpha = alpha, style = Stroke(width = 1.5.dp.toPx()))
@@ -488,6 +509,7 @@ internal fun ListReviewScreen(
 ) {
     ReviewSurface(
         title = title,
+        subtitle = stringResource(R.string.review_visible_count, items.size, total),
         onBack = onBack,
         menuActions = reviewMenuActions(NameReviewMode.SCROLL),
         onMenuAction = onMenuAction,
@@ -500,7 +522,7 @@ internal fun ListReviewScreen(
         LaunchedEffect(sortRevision) {
             listState.scrollToItem(0)
         }
-        LaunchedEffect(scrollTarget, items) {
+        LaunchedEffect(scrollTarget) {
             val index = items.indexOfFirst { it.id == scrollTarget?.first }
             if (index >= 0) listState.scrollToItem(index)
         }
@@ -527,12 +549,7 @@ internal fun ListReviewScreen(
             ) {
                 Text(stringResource(if (filters.hasChanges()) R.string.review_filters_active else R.string.review_filters))
             }
-            Text(
-                text = stringResource(R.string.review_visible_count, items.size, total),
-                modifier = Modifier.padding(vertical = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(Modifier.height(8.dp))
             if (total == 0) {
                 Text(
                     text = stringResource(R.string.review_empty_restore_hint),
@@ -561,11 +578,10 @@ internal fun ListReviewScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
-                    val dismissState = rememberSwipeToDismissBoxState()
-                    val showRemoveBackground =
-                        dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
-                    LaunchedEffect(dismissState.currentValue, item.id) {
-                        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                    ReviewSwipeContainer(
+                        reactionMode = judgmentMode == ReviewJudgmentMode.REACTIONS,
+                        onReaction = { onReactionChange(item.id, it) },
+                        onRemove = {
                             val undo = onRemove(item.id)
                             if (undo != null) {
                                 scope.launch {
@@ -578,41 +594,9 @@ internal fun ListReviewScreen(
                                     }
                                 }
                             }
-                            dismissState.reset()
-                        }
-                    }
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        color = if (showRemoveBackground) {
-                                            MaterialTheme.colorScheme.errorContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant
-                                        },
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                    .padding(horizontal = 20.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                if (showRemoveBackground) {
-                                    Text(
-                                        text = stringResource(R.string.remove),
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
                         }
                     ) {
                         AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                            val ratingDescription = stringResource(
-                                R.string.review_rating_accessibility,
-                                item.name
-                            )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -638,6 +622,7 @@ internal fun ListReviewScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         textAlign = TextAlign.Center
                                     )
+                                    SpeakNameButton(name = item.name, onSpeak = onSpeak)
                                     if (judgmentMode == ReviewJudgmentMode.STARS) {
                                         Text(
                                             text = stringResource(R.string.review_rating_value, item.score),
@@ -645,7 +630,18 @@ internal fun ListReviewScreen(
                                         )
                                     }
                                 }
-                                SpeakNameButton(name = item.name, onSpeak = onSpeak)
+                                item.meaning?.let { MeaningText(it) }
+                                if (item.details.isNotBlank()) {
+                                    Text(
+                                        text = item.details.trimEnd(),
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable { onDetails(item.name, item.details) }
+                                            .padding(top = 8.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                                 if (item.origins.isNotBlank()) {
                                     Text(
                                         text = item.origins,
@@ -661,25 +657,11 @@ internal fun ListReviewScreen(
                                     )
                                 }
                                 if (judgmentMode == ReviewJudgmentMode.STARS) {
-                                    var sliderValue by remember(item.id, item.score) {
-                                        mutableFloatStateOf(item.score)
+                                    FlipRatingControl(item.score, item.id, true, item.name) {
+                                        onRatingChange(item.id, it)
                                     }
-                                    Slider(
-                                        value = sliderValue,
-                                        onValueChange = { sliderValue = it },
-                                        onValueChangeFinished = {
-                                            onRatingChange(item.id, sliderValue)
-                                        },
-                                        valueRange = 0f..7f,
-                                        steps = 13,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(40.dp)
-                                            .semantics {
-                                                contentDescription = ratingDescription
-                                            }
-                                    )
                                 } else {
+                                    Spacer(Modifier.height(8.dp))
                                     ReactionControl(item.name, item.reaction, true) {
                                         onReactionChange(item.id, it)
                                     }
@@ -693,7 +675,111 @@ internal fun ListReviewScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewSwipeContainer(
+    reactionMode: Boolean,
+    onReaction: (Reaction) -> Unit,
+    onRemove: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    if (!reactionMode) {
+        val dismissState = rememberSwipeToDismissBoxState()
+        val currentRemove by rememberUpdatedState(onRemove)
+        LaunchedEffect(dismissState.currentValue) {
+            if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                currentRemove()
+                dismissState.reset()
+            }
+        }
+        val removing = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
+        SwipeToDismissBox(
+            state = dismissState,
+            enableDismissFromStartToEnd = false,
+            backgroundContent = {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(
+                            if (removing) MaterialTheme.colorScheme.errorContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(20.dp)
+                        ).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    if (removing) Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+            }
+        ) { content() }
+    } else {
+        var width by remember { mutableIntStateOf(0) }
+        var offset by remember { mutableFloatStateOf(0f) }
+        val currentReaction by rememberUpdatedState(onReaction)
+        val currentRemove by rememberUpdatedState(onRemove)
+        val action = swipeReactionAction(offset, width.toFloat())
+        Box(
+            Modifier.fillMaxWidth().testTag("reactionSwipe").onSizeChanged { width = it.width }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            offset = (offset + amount).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                        },
+                        onDragCancel = { offset = 0f },
+                        onDragEnd = {
+                            when (swipeReactionAction(offset, width.toFloat())) {
+                                ReviewSwipeAction.LOVE -> currentReaction(Reaction.LOVE)
+                                ReviewSwipeAction.PASS -> currentReaction(Reaction.PASS)
+                                ReviewSwipeAction.REMOVE -> currentRemove()
+                                null -> Unit
+                            }
+                            offset = 0f
+                        }
+                    )
+                }
+        ) {
+            if (offset != 0f) {
+                val removing = action == ReviewSwipeAction.REMOVE
+                Box(
+                    Modifier.matchParentSize()
+                        .background(
+                            if (removing) MaterialTheme.colorScheme.errorContainer
+                            else MaterialTheme.colorScheme.secondaryContainer,
+                            RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = if (offset > 0) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight
+                ) {
+                    Text(
+                        text = stringResource(
+                            when (action) {
+                                ReviewSwipeAction.REMOVE -> R.string.remove
+                                ReviewSwipeAction.LOVE -> R.string.reaction_love
+                                ReviewSwipeAction.PASS -> R.string.reaction_pass
+                                null -> if (offset > 0) R.string.reaction_love else R.string.reaction_pass
+                            }
+                        ),
+                        color = if (removing) MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }) { content() }
+        }
+    }
+}
+
+internal enum class ReviewSwipeAction { LOVE, PASS, REMOVE }
+
+internal fun swipeReactionAction(offset: Float, width: Float): ReviewSwipeAction? {
+    if (width <= 0f) return null
+    val distance = abs(offset) / width
+    return when {
+        distance >= 0.75f -> ReviewSwipeAction.REMOVE
+        distance >= 0.25f -> if (offset > 0) ReviewSwipeAction.LOVE else ReviewSwipeAction.PASS
+        else -> null
+    }
+}
+
 @Composable
 internal fun ReactionControl(
     name: String,
@@ -701,18 +787,26 @@ internal fun ReactionControl(
     enabled: Boolean,
     onChange: (Reaction) -> Unit
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(Reaction.LOVE, Reaction.MAYBE, Reaction.PASS).forEach { value ->
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Reaction.PASS, Reaction.MAYBE, Reaction.LOVE).forEach { value ->
             val label = stringResource(reactionLabel(value))
             val description = stringResource(R.string.reaction_accessibility, label, name)
             FilterChip(
                 selected = reaction == value,
                 onClick = { onChange(value) },
                 enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
                     contentDescription = description
                 },
-                label = { Text(label) }
+                label = {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(when (value) {
+                            Reaction.PASS -> R.drawable.ic_review_pass
+                            Reaction.MAYBE -> R.drawable.ic_review_maybe
+                            Reaction.LOVE -> R.drawable.ic_review_love
+                        }), contentDescription = null)
+                    }
+                }
             )
         }
     }
@@ -727,14 +821,29 @@ internal fun reactionLabel(reaction: Reaction): Int = when (reaction) {
 @Composable
 private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
     val description = stringResource(R.string.speak_name_accessibility, name)
-    TextButton(
+    IconButton(
         onClick = { onSpeak(name) },
         modifier = Modifier.semantics { contentDescription = description }
     ) {
-        Text(stringResource(R.string.speak_name))
+        Icon(painterResource(R.drawable.ic_review_speak), contentDescription = null)
     }
 }
 
+@Composable
+private fun MeaningText(match: NameMeaningMatch) {
+    val text = if (match.matchType == NameMeaningMatchType.VARIANT) {
+        stringResource(R.string.review_name_meaning_variant, match.sourceName.replaceFirstChar { it.titlecase() }, match.meaning)
+    } else {
+        stringResource(R.string.review_name_meaning, match.meaning)
+    }
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center
+    )
+}
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewFilterSheet(
@@ -892,6 +1001,7 @@ private fun ReviewFilterSheet(
 @Composable
 private fun ReviewSurface(
     title: String,
+    subtitle: String,
     onBack: () -> Unit,
     menuActions: List<ReviewMenuAction>,
     onMenuAction: (ReviewMenuAction) -> Unit,
@@ -913,9 +1023,11 @@ private fun ReviewSurface(
             TopAppBar(
                 title = {
                     Column {
-                        Text(title, maxLines = 1)
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            stringResource(R.string.review_title),
+                            subtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -938,8 +1050,8 @@ private fun ReviewSurface(
                     }
                 },
                 actions = {
-                    androidx.compose.material3.TextButton(onClick = { searchOpen = true }) {
-                        Text(stringResource(R.string.review_search_action))
+                    IconButton(onClick = { searchOpen = true }) {
+                        Icon(painterResource(R.drawable.ic_review_search), contentDescription = stringResource(R.string.review_search_action))
                     }
                     Box {
                         IconButton(

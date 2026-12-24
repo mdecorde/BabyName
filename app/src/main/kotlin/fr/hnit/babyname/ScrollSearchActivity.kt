@@ -28,8 +28,15 @@ internal fun sortReviewSnapshot(
     comparator: (Int, Int) -> Int
 ): List<Int> = ids.sortedWith(comparator)
 
+internal fun nextVisibleReviewId(visibleIds: List<Int>, currentId: Int, enabled: Boolean): Int? {
+    if (!enabled) return null
+    val index = visibleIds.indexOf(currentId)
+    return if (index >= 0) visibleIds.getOrNull(index + 1) else null
+}
+
 class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
+    private lateinit var nameMeaningDatabase: NameMeaningDatabase
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
     private var reactions = HashMap<Int, Reaction>()
@@ -80,6 +87,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         reactions = HashMap(project.reactions)
         removedNames = HashMap(project.removedNames)
         needSaving = project.needSaving
+        nameMeaningDatabase = NameMeaningDatabase.load(this)
         if (savedInstanceState != null) {
             filters = ReviewFilters(
                 pattern = savedInstanceState.getString("reviewPattern", ""),
@@ -130,13 +138,17 @@ class ScrollSearchActivity : AppCompatActivity() {
                         if (needsSort) sortNexts()
                     },
                     onRatingChange = { nameId, rating ->
-                        onRatingChangeListener(nameId, rating)
+                        scrollRequest++
+                        val nextId = nextVisibleReviewId(visibleIds, nameId, MainActivity.settings.nextOnRating)
+                        onRatingChangeListener(nameId, rating, nextId)
                     },
                     onReactionChange = { nameId, reaction ->
+                        scrollRequest++
+                        val nextId = nextVisibleReviewId(visibleIds, nameId, MainActivity.settings.nextOnRating)
                         reactions[nameId] = reaction
                         needSaving = true
                         refreshScreen()
-                        sortNexts(resetPosition = false)
+                        sortNexts(resetPosition = false, advanceTo = nextId)
                     },
                     onDetails = { name, details -> showNameDetails(name, details) },
                     onSpeak = { name ->
@@ -194,7 +206,8 @@ class ScrollSearchActivity : AppCompatActivity() {
             details = project.getLongOriginsString(applicationContext, babyName),
             score = scores[nameId] ?: 0f,
             matchRanges = getMatches(babyName.name, sortPattern),
-            reaction = reactions[nameId]
+            reaction = reactions[nameId],
+            meaning = nameMeaningDatabase.find(babyName.name)
         )
     }
 
@@ -287,17 +300,20 @@ class ScrollSearchActivity : AppCompatActivity() {
         builder.create().show()
     }
 
-    private fun onRatingChangeListener(nameId: Int, rating: Float) {
+    private fun onRatingChangeListener(nameId: Int, rating: Float, advanceTo: Int?) {
         val oldRating = scores[nameId] ?: 0F
-        if (rating != oldRating || nameId !in scores) {
+        val changed = rating != oldRating || nameId !in scores
+        if (changed) {
             scores[nameId] = rating
             needSaving = true
             refreshScreen()
-            sortNexts(resetPosition = false)
+        }
+        if (changed || advanceTo != null) {
+            sortNexts(resetPosition = false, advanceTo = advanceTo)
         }
     }
 
-    private fun sortNexts(resetPosition: Boolean = true) {
+    private fun sortNexts(resetPosition: Boolean = true, advanceTo: Int? = null) {
         val handoffGeneration = handoff.generation
         val nextsCopy = nexts.toList()
         val sortPatternCopy = sortPattern.toMutableList()
@@ -310,6 +326,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
         val sortChoice = filters.sort
         val generation = ++sortGeneration
+        val advanceRequest = if (advanceTo != null) ++scrollRequest else null
         thread(start = true) {
             val sortedNexts = sortReviewSnapshot(nextsCopy) { i, j ->
                 val a = MainActivity.database.getName(i)
@@ -352,6 +369,9 @@ class ScrollSearchActivity : AppCompatActivity() {
                 nexts = ArrayList(sortedNexts)
                 if (resetPosition) sortRevision.intValue += 1
                 refreshScreen()
+                if (advanceTo != null && advanceRequest != null && advanceRequest == scrollRequest) {
+                    scrollTarget = advanceTo to advanceRequest
+                }
             }
         }
     }

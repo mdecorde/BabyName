@@ -9,7 +9,9 @@ Features:
 * filter names by gender (all, boy, girl, or unisex), select multiple origins, and choose OR/AND matching
 * filter names with a regular-expression pattern and preview the number of matches
 * edit a saved run's filters from the run list or either review mode, keeping its existing names and ratings or rebuilding the list and resetting ratings
-* rate names with stars or quick reactions (Love, Maybe, Pass) in flip or scroll review; the global setting preserves both types separately
+* rate names with stars or quick reactions (Love, Maybe, Pass) in flip or scroll review; tap or drag the stars for half-star ratings, and use the global setting to switch between the separately preserved rating types
+* in scroll review with quick reactions, swipe right for Love or left for Pass; swipe farther in either direction to remove a name, with Undo available
+* enable **Next Name on Rating** to advance after a rating or reaction in either review mode
 * inspect name origins and remove names with undo or restore them later from the review menu
 * find a name in either review mode and add a missing name to the current run
 * listen to names in either review mode using the device's text-to-speech voice and language
