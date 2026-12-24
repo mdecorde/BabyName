@@ -8,20 +8,14 @@ package fr.hnit.babyname
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.ContextMenu
-import android.view.ContextMenu.ContextMenuInfo
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.widget.AdapterView.AdapterContextMenuInfo
-import android.widget.ListView
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableIntStateOf
+import fr.hnit.babyname.ui.theme.BabyNameTheme
 import kotlin.concurrent.thread
 
 interface UpdateViewListener {
@@ -29,24 +23,45 @@ interface UpdateViewListener {
 }
 
 class MainActivity : UpdateViewListener, AppCompatActivity() {
-    private lateinit var projectListView: ListView
-    private lateinit var backgroundTextView: TextView
-    private lateinit var adapter: ProjectListAdapter
+    private val projectRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        projectListView = findViewById(R.id.projectListView)
-        backgroundTextView = findViewById(R.id.backgroundTextView)
-
-        registerForContextMenu(projectListView)
-
-        adapter = ProjectListAdapter(this, projects)
-        projectListView.adapter = adapter
+        supportActionBar?.hide()
 
         builder = AlertDialog.Builder(this, R.style.AlertDialogTheme)
+
+        setContent {
+            BabyNameTheme {
+                SavedRunsScreen(
+                    projects = projects,
+                    projectRevision = projectRevision.intValue,
+                    projectsLoaded = projects_isLoaded,
+                    onReviewNames = { project, mode ->
+                        when (mode) {
+                            NameReviewMode.SCROLL -> doScrollSearch(project)
+                            NameReviewMode.FLIP -> doFlipSearch(project)
+                        }
+                    },
+                    onEditFilters = { project -> doEditProject(project) },
+                    onClone = { project -> doCloneProject(project) },
+                    onResetScores = { project -> doResetScores(project) },
+                    onDelete = { project -> doDeleteProject(project) },
+                    onShowTopNames = { project -> doShowTop10(project) },
+                    onNewRun = { doNewBaby() },
+                    onSettings = {
+                        startActivity(Intent(applicationContext, SettingsActivity::class.java))
+                    },
+                    onDatabase = {
+                        startActivity(Intent(applicationContext, DatabaseActivity::class.java))
+                    },
+                    onAbout = {
+                        startActivity(Intent(applicationContext, AboutActivity::class.java))
+                    }
+                )
+            }
+        }
 
         if (!database.isLoaded || !settings.isLoaded || !projects_isLoaded) {
             thread(start = true) {
@@ -71,23 +86,16 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
                 }
 
                 runOnUiThread {
-                    adapter.notifyDataSetChanged()
-                    updateNoBabyMessage()
+                    updateView()
                 }
             }
         }
-
-        updateNoBabyMessage()
 
         instance = this
     }
 
     override fun updateView() {
-        if (this::adapter.isInitialized) {
-            adapter.notifyDataSetChanged()
-        }
-
-        updateNoBabyMessage()
+        projectRevision.intValue += 1
     }
 
     override fun onResume() {
@@ -103,24 +111,6 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
     override fun onDestroy() {
         instance = null
         super.onDestroy()
-    }
-
-    private fun updateNoBabyMessage() {
-        if (projects_isLoaded) {
-            if (projects.isEmpty()) {
-                backgroundTextView.text = getString(R.string.no_baby)
-                backgroundTextView.visibility = View.VISIBLE
-                projectListView.visibility = View.GONE
-            } else {
-                backgroundTextView.text = ""
-                backgroundTextView.visibility = View.GONE
-                projectListView.visibility = View.VISIBLE
-            }
-        } else {
-            backgroundTextView.text = getString(R.string.loading)
-            backgroundTextView.visibility = View.VISIBLE
-            projectListView.visibility = View.GONE
-        }
     }
 
     private fun initializeProjects() {
@@ -149,47 +139,6 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         projects_isLoaded = true
     }
 
-    override fun onCreateContextMenu(menu: ContextMenu, v: View, menuInfo: ContextMenuInfo) {
-        super.onCreateContextMenu(menu, v, menuInfo)
-        menuInflater.inflate(R.menu.menu_list, menu)
-    }
-
-    override fun onContextItemSelected(item: MenuItem): Boolean {
-        val info = item.menuInfo as AdapterContextMenuInfo
-
-        if (adapter.count <= info.position) return false
-        val project = adapter.getItem(info.position) ?: return false
-
-        return when (item.itemId) {
-            R.id.action_edit_project -> {
-                doEditProject(project)
-                true
-            }
-
-            R.id.action_reset_scores -> {
-                doResetScores(project)
-                true
-            }
-
-            R.id.action_delete_project -> {
-                doDeleteProject(project)
-                true
-            }
-
-            R.id.action_clone_project -> {
-                doCloneProject(project)
-                true
-            }
-
-            R.id.action_top_names -> {
-                doShowTop10(project)
-                true
-            }
-
-            else -> super.onContextItemSelected(item)
-        }
-    }
-
     private fun doResetScores(project: BabyNameProject) {
         builder.setTitle(R.string.reset_question_title)
         builder.setMessage(R.string.reset_question_content)
@@ -197,7 +146,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             project.scores.clear()
             project.needSaving = true
-            adapter.notifyDataSetChanged()
+            updateView()
             if (!BabyNameProject.storeProject(project, this@MainActivity)) {
                 Toast.makeText(
                     this@MainActivity,
@@ -220,7 +169,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         val cloned = project.cloneProject()
         cloned.needSaving = true
         projects.add(cloned)
-        adapter.notifyDataSetChanged()
+        updateView()
     }
 
     fun doDeleteProject(project: BabyNameProject) {
@@ -230,8 +179,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             projects.remove(project)
             this@MainActivity.deleteFile(project.iD + ".baby")
-            updateNoBabyMessage()
-            adapter.notifyDataSetChanged()
+            updateView()
             dialog.dismiss()
         }
 
@@ -241,81 +189,6 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
 
         val alert = builder.create()
         alert.show()
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        Log.d(this, "onCreateOptionsMenu()")
-
-        val titles = listOf(R.string.menu_new_baby, R.string.menu_settings, R.string.menu_database, R.string.menu_about)
-        for (title in titles) {
-            menu.add(0, title, 0, title)
-        }
-
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        Log.d(this, "onOptionsItemSelected() ${item.itemId}")
-
-        when (item.itemId) {
-            R.string.menu_new_baby -> {
-                doNewBaby()
-            }
-            R.string.menu_settings -> {
-                startActivity(Intent(applicationContext, SettingsActivity::class.java))
-            }
-            R.string.menu_database -> {
-                startActivity(Intent(applicationContext, DatabaseActivity::class.java))
-            }
-            R.string.menu_about -> {
-                startActivity(Intent(applicationContext, AboutActivity::class.java))
-            }
-        }
-
-        return super.onOptionsItemSelected(item)
-    }
-
-    fun projectToDescription(p: BabyNameProject): String {
-        var text = when (p.genderSelection) {
-            BabyNameProject.GenderSelection.ALL -> getString(R.string.boy_or_girl_name)
-            BabyNameProject.GenderSelection.MALE -> getString(R.string.boy_name)
-            BabyNameProject.GenderSelection.FEMALE -> getString(R.string.girl_name)
-            BabyNameProject.GenderSelection.NEUTRAL -> getString(R.string.neutral_name)
-        }
-
-        // sort origins for display
-        val originsTranslated = ArrayList(
-            p.originsSelection.map { it -> Origins.getLocaleOriginName(applicationContext, it) }
-        )
-
-        originsTranslated.sort()
-
-        val separator = " " + when (p.originsSelectionLogic) {
-            BabyNameProject.OriginsLogic.AND -> getString(R.string.separator_and)
-            BabyNameProject.OriginsLogic.OR ->  getString(R.string.separator_or)
-        } + " "
-
-        text += " " + if (originsTranslated.size == 1) {
-            String.format(getString(R.string.description_origin_is), originsTranslated[0])
-        } else if (p.originsSelection.size > 1) {
-            String.format(getString(R.string.description_origin_are), originsTranslated.joinToString(separator))
-        } else {
-            getString(R.string.no_origin)
-        }
-
-        if (p.pattern != null && ".*" != p.pattern.toString()) {
-            text += " " + String.format(getString(R.string.description_matches_with), p.pattern)
-        }
-
-        val ratedPC = (100 * p.scores.size) / p.nexts.size.coerceAtLeast(1)
-        text += " " + String.format(getString(R.string.description_stats), p.nexts.size, ratedPC)
-
-        val bestName = p.getBest()
-        if (p.scores.isNotEmpty() && bestName != null) {
-            text += " " + String.format(getString(R.string.description_best_match_is), bestName.name)
-        }
-
-        return text
     }
 
     fun doShowTop10(project: BabyNameProject) {
