@@ -27,3 +27,16 @@ internal fun updateProjectCandidates(
     project.nextsIndex = -1
     project.needSaving = true
 }
+
+internal fun applyEditedProject(project: BabyNameProject, editedProject: BabyNameProject) {
+    project.title = editedProject.title
+    project.genderSelection = editedProject.genderSelection
+    project.includeNeutralNames = editedProject.includeNeutralNames
+    project.originsSelection = ArrayList(editedProject.originsSelection)
+    project.originsSelectionLogic = editedProject.originsSelectionLogic
+    project.pattern = editedProject.pattern
+    project.nexts = editedProject.nexts.toList()
+    project.scores = HashMap(editedProject.scores)
+    project.nextsIndex = editedProject.nextsIndex
+    project.needSaving = true
+}
