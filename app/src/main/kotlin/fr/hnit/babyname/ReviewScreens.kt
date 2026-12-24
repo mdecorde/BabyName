@@ -91,6 +91,7 @@ internal enum class ReviewMenuAction {
     SHUFFLE,
     DROP_UNRATED,
     DROP_WORST,
+    RESTORE_REMOVED,
     JUMP_START,
     JUMP_END,
     ABORT,
@@ -104,6 +105,7 @@ internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = w
         ReviewMenuAction.SHUFFLE,
         ReviewMenuAction.DROP_UNRATED,
         ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.RESTORE_REMOVED,
         ReviewMenuAction.JUMP_START,
         ReviewMenuAction.JUMP_END,
         ReviewMenuAction.ABORT,
@@ -114,6 +116,7 @@ internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = w
     NameReviewMode.SCROLL -> listOf(
         ReviewMenuAction.DROP_UNRATED,
         ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.RESTORE_REMOVED,
         ReviewMenuAction.ABORT,
         ReviewMenuAction.EDIT_FILTERS,
         ReviewMenuAction.SETTINGS,
@@ -148,6 +151,7 @@ internal fun FlipReviewScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onRemove: () -> (() -> Unit),
+    onSpeak: (String) -> Unit,
     onSearchWiktionary: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
@@ -209,7 +213,7 @@ internal fun FlipReviewScreen(
                     ) {
                         if (name == null) {
                             Text(
-                                text = stringResource(R.string.message_no_name_to_review),
+                                text = stringResource(R.string.review_empty_restore_hint),
                                 style = MaterialTheme.typography.titleLarge,
                                 textAlign = TextAlign.Center
                             )
@@ -220,6 +224,7 @@ internal fun FlipReviewScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
+                            SpeakNameButton(name = name, onSpeak = onSpeak)
                             if (origins.isNotBlank()) {
                                 Text(
                                     text = origins,
@@ -446,6 +451,7 @@ internal fun ListReviewScreen(
     onFiltersChange: (ReviewFilters) -> Unit,
     onRatingChange: (Int, Float) -> Unit,
     onDetails: (String, String) -> Unit,
+    onSpeak: (String) -> Unit,
     onRemove: (Int) -> (() -> Unit)?,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
@@ -488,6 +494,13 @@ internal fun ListReviewScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (total == 0) {
+                Text(
+                    text = stringResource(R.string.review_empty_restore_hint),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
             if (filters.pattern.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.review_pattern_count, matchCount, items.size),
@@ -496,7 +509,7 @@ internal fun ListReviewScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (items.isEmpty()) {
+            if (items.isEmpty() && total > 0) {
                 Text(
                     text = stringResource(R.string.review_no_filter_results),
                     modifier = Modifier.padding(vertical = 16.dp),
@@ -591,6 +604,7 @@ internal fun ListReviewScreen(
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
+                                SpeakNameButton(name = item.name, onSpeak = onSpeak)
                                 if (item.origins.isNotBlank()) {
                                     Text(
                                         text = item.origins,
@@ -629,6 +643,17 @@ internal fun ListReviewScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
+    val description = stringResource(R.string.speak_name_accessibility, name)
+    TextButton(
+        onClick = { onSpeak(name) },
+        modifier = Modifier.semantics { contentDescription = description }
+    ) {
+        Text(stringResource(R.string.speak_name))
     }
 }
 
@@ -874,6 +899,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.SHUFFLE -> stringResource(R.string.menu_shuffle)
     ReviewMenuAction.DROP_UNRATED -> stringResource(R.string.menu_drop_unrated)
     ReviewMenuAction.DROP_WORST -> stringResource(R.string.menu_drop_worst_20pc)
+    ReviewMenuAction.RESTORE_REMOVED -> stringResource(R.string.restore_removed_names)
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)

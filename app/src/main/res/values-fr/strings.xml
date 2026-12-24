@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="restore_removed_names">Restaurer les prénoms retirés</string>
+    <string name="no_removed_names">Aucun prénom retiré à restaurer.</string>
+    <string name="review_empty_restore_hint">Il ne reste aucun prénom. Utilisez le menu pour restaurer des prénoms retirés.</string>
+    <string name="review_save_failed">Impossible d’enregistrer les modifications de la revue.</string>
     <string name="about_app">Baby Name %s\n\nCette application vous permet de trouver le prénom préféré pour votre bébé parmi plus de 40 000 prénoms.\n\nCette application est entièrement open source (GPL 3.0 ou version ultérieure). Toute suggestion, aide ou question est la bienvenue. Consultez https://github.com/mdecorde/BabyName pour plus d\'informations.\n\nBase de données sous copyright 2007–2008 par Jörg MICHAEL, GFDL 1.2 ou version ultérieure.</string>
     <string name="about_button">À propos</string>
     <string name="about_genders_title">Légende</string>
@@ -243,6 +247,9 @@
     <string name="review_rating_decrease_short">− 0,5</string>
     <string name="review_rating_increase_short">+ 0,5</string>
     <string name="review_rating_save">Enregistrer la note</string>
+    <string name="speak_name">Écouter</string>
+    <string name="speak_name_accessibility">Écouter %1$s</string>
+    <string name="speech_unavailable">La synthèse vocale est indisponible. Vérifiez les paramètres de synthèse vocale de votre appareil, puis réessayez.</string>
     <string name="name_meaning_sources">Significations et alias issus de bluzi/name-db (licence MIT ; copyright 2017 Eliran Pe\'er) : https://github.com/bluzi/name-db. Relations de variante issues des jeux de données Onomaverse v2026.10 (CC BY 4.0). Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0.</string>
     <string name="review_match_count">%1$d prénoms correspondants sur %2$d</string>
     <string name="review_filters">Filtres et tri</string>

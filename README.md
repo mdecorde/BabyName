@@ -9,7 +9,8 @@ Features:
 * filter names by gender (all, boy, girl, or unisex), select multiple origins, and choose OR/AND matching
 * filter names with a regular-expression pattern and preview the number of matches
 * edit a saved run's filters from the run list or either review mode, keeping its existing names and ratings or rebuilding the list and resetting ratings
-* rate names in flip or scroll review modes, inspect name origins, and remove names with an undo option
+* rate names in flip or scroll review modes, inspect name origins, and remove names with undo or restore them later from the review menu
+* listen to names in either review mode using the device's text-to-speech voice and language
 * sort names by similarity to highly rated names and view a run's top-rated names
 * clone, edit, reset, or delete saved runs
 * add to, replace, export, or reset the name database

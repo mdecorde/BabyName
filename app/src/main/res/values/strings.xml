@@ -88,6 +88,10 @@
     <string name="run_name_required">Enter a name for this run.</string>
     <string name="save_changes">Save changes</string>
     <string name="cancel">Cancel</string>
+    <string name="restore_removed_names">Restore removed names</string>
+    <string name="no_removed_names">There are no removed names to restore.</string>
+    <string name="review_empty_restore_hint">No names remain. Use the menu to restore removed names.</string>
+    <string name="review_save_failed">Could not save review changes.</string>
     <string name="origins_logic_description">Choose whether a name must match any or every selected origin.</string>
     <string name="include_neutral_names">Also include neutral names</string>
     <string name="include_neutral_names_description">Include unisex and somewhat male/female names along with this gender.</string>
@@ -269,6 +273,9 @@
     <string name="review_rating_decrease_short">− 0.5</string>
     <string name="review_rating_increase_short">+ 0.5</string>
     <string name="review_rating_save">Set rating</string>
+    <string name="speak_name">Listen</string>
+    <string name="speak_name_accessibility">Listen to %1$s</string>
+    <string name="speech_unavailable">Speech is unavailable. Check your device’s text-to-speech settings and try again.</string>
     <string name="name_meaning_sources">Name meanings and aliases from bluzi/name-db (MIT License; Copyright 2017 Eliran Pe\'er): https://github.com/bluzi/name-db. Variant relationships from Onomaverse Names Datasets v2026.10 (CC BY 4.0). Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0.</string>
     <string name="review_match_count">%1$d names match · %2$d total</string>
     <string name="review_filters">Filters and sorting</string>
