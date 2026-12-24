@@ -5,12 +5,16 @@
 
 package fr.hnit.babyname
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,14 +24,22 @@ import fr.hnit.babyname.ui.theme.BabyNameTheme
 open class FlipSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var currentBabyName: BabyName? = null
+    private lateinit var nameMeaningDatabase: NameMeaningDatabase
 
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
     private var removedNames = HashMap<Int, RemovedName>()
     private var nextsIndex = -1
     private var needSaving = false
+    private var handoff = ReviewEditHandoff()
     private val screenRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private val editProject = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        handoff.finish()
+        reloadReview()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +55,7 @@ open class FlipSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        handoff = ReviewEditHandoff(savedInstanceState?.getBoolean("editorOpen") ?: false)
 
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
@@ -60,6 +73,7 @@ open class FlipSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        nameMeaningDatabase = NameMeaningDatabase.load(this)
 
         setContent {
             BabyNameTheme {
@@ -74,6 +88,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                     details = babyName?.let {
                         project.getLongOriginsString(applicationContext, it)
                     }.orEmpty(),
+                    meaning = babyName?.let { nameMeaningDatabase.find(it.name) },
                     position = nextsIndex + 1,
                     total = nexts.size,
                     revision = revision,
@@ -84,6 +99,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                     onPrevious = { previousName() },
                     onNext = { nextName() },
                     onRemove = { removeName() },
+                    onSearchWiktionary = { name -> searchWiktionary(name) },
                     onRatingChange = { rating -> updateRating(rating) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
                 )
@@ -93,6 +109,15 @@ open class FlipSearchActivity : AppCompatActivity() {
 
     private fun refreshScreen() {
         screenRevision.intValue += 1
+    }
+
+    private fun searchWiktionary(name: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(wiktionarySearchUrl(name)))
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.review_no_browser, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun updateName() {
@@ -107,6 +132,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     }
 
     private fun removeName(): () -> Unit {
+        val generation = handoff.generation
         val nameId = nexts[nextsIndex]
         removalState().remove(nameId)
         val removedEntry = removedNames[nameId]
@@ -114,7 +140,8 @@ open class FlipSearchActivity : AppCompatActivity() {
         needSaving = true
         updateName()
 
-        return {
+        return undo@{
+            if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
             if (removedNames[nameId] === removedEntry && removalState().restore(nameId)) {
                 nextsIndex = nexts.indexOf(nameId)
                 needSaving = true
@@ -181,8 +208,11 @@ open class FlipSearchActivity : AppCompatActivity() {
         refreshScreen()
 
         if (MainActivity.settings.nextOnRating) {
+            val generation = handoff.generation
             Handler(Looper.getMainLooper()).postDelayed({
-                if (babyName == currentBabyName) {
+                if (generation == handoff.generation && !handoff.editorOpen &&
+                    !isFinishing && !isDestroyed && babyName == currentBabyName
+                ) {
                     nextName()
                 }
             }, 500)
@@ -269,6 +299,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                 needSaving = false
                 finish()
             }
+            ReviewMenuAction.EDIT_FILTERS -> openEditor()
             ReviewMenuAction.SETTINGS -> startActivity(
                 android.content.Intent(this, SettingsActivity::class.java)
             )
@@ -276,13 +307,49 @@ open class FlipSearchActivity : AppCompatActivity() {
         }
     }
 
-    public override fun onStop() {
+    private fun openEditor() {
+        val index = MainActivity.projects.indexOf(project)
+        if (index < 0) {
+            Toast.makeText(this, R.string.review_project_unavailable, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (needSaving) {
-            project.nexts = nexts.toList()
-            project.scores = HashMap(scores)
-            project.removedNames = HashMap(removedNames)
-            project.nextsIndex = nextsIndex
-            project.needSaving = true
+            saveFlipReview(project, nexts, scores, nextsIndex, removedNames)
+            if (!BabyNameProject.storeProject(project, this)) {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+                return
+            }
+            MainActivity.instance?.updateView()
+            needSaving = false
+        }
+        handoff.begin()
+        editProject.launch(
+            android.content.Intent(this, EditActivity::class.java)
+                .putExtra(MainActivity.PROJECT_EXTRA, index)
+        )
+    }
+
+    private fun reloadReview() {
+        nexts = ArrayList(project.nexts)
+        scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
+        nextsIndex = project.nextsIndex
+        if ((nextsIndex < 0 || nextsIndex >= nexts.size) && nexts.isNotEmpty()) {
+            nextsIndex = 0
+        }
+        needSaving = false
+        updateName()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("editorOpen", handoff.editorOpen)
+        super.onSaveInstanceState(outState)
+    }
+
+    public override fun onStop() {
+        if (needSaving && !handoff.editorOpen) {
+            saveFlipReview(project, nexts, scores, nextsIndex, removedNames)
             if (BabyNameProject.storeProject(project, this)) {
                 needSaving = false
             } else {

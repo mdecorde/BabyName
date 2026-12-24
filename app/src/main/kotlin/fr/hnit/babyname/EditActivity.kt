@@ -67,17 +67,18 @@ class EditActivity : AppCompatActivity() {
             return
         }
 
-        project.title = form.title.trim()
-        project.genderSelection = form.genderSelection
-        project.includeNeutralNames = form.includeNeutralNames
-        project.originsSelection.clear()
-        project.originsSelection.addAll(form.selectedOrigins)
-        project.originsSelectionLogic = form.originsLogic
-        project.pattern = compiledPattern
+        val editedProject = project.cloneProject()
+        editedProject.title = form.title.trim()
+        editedProject.genderSelection = form.genderSelection
+        editedProject.includeNeutralNames = form.includeNeutralNames
+        editedProject.originsSelection.clear()
+        editedProject.originsSelection.addAll(form.selectedOrigins)
+        editedProject.originsSelectionLogic = form.originsLogic
+        editedProject.pattern = compiledPattern
 
         val matchingNames = buildList {
             for (i in 0 until MainActivity.database.size()) {
-                if (project.isNameValid(MainActivity.database.getName(i))) {
+                if (editedProject.isNameValid(MainActivity.database.getName(i))) {
                     add(i)
                 }
             }
@@ -90,13 +91,14 @@ class EditActivity : AppCompatActivity() {
         }
 
         updateProjectCandidates(
-            project = project,
+            project = editedProject,
             matchingNameIds = matchingNames,
             keepExistingNames = form.keepExistingNames,
             existingNexts = existingNexts,
             existingScores = existingScores
         )
 
+        applyEditedProject(project, editedProject)
         if (MainActivity.projects.indexOf(project) == -1) {
             MainActivity.projects.add(project)
         }
