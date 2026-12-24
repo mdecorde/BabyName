@@ -5,6 +5,9 @@
 
 package fr.hnit.babyname
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +23,7 @@ import fr.hnit.babyname.ui.theme.BabyNameTheme
 open class FlipSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var currentBabyName: BabyName? = null
+    private lateinit var nameMeaningDatabase: NameMeaningDatabase
 
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
@@ -55,6 +59,7 @@ open class FlipSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        nameMeaningDatabase = NameMeaningDatabase.load(this)
 
         setContent {
             BabyNameTheme {
@@ -69,6 +74,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                     details = babyName?.let {
                         project.getLongOriginsString(applicationContext, it)
                     }.orEmpty(),
+                    meaning = babyName?.let { nameMeaningDatabase.find(it.name) },
                     position = nextsIndex + 1,
                     total = nexts.size,
                     revision = revision,
@@ -79,6 +85,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                     onPrevious = { previousName() },
                     onNext = { nextName() },
                     onRemove = { removeName() },
+                    onSearchWiktionary = { name -> searchWiktionary(name) },
                     onRatingChange = { rating -> updateRating(rating) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
                 )
@@ -88,6 +95,15 @@ open class FlipSearchActivity : AppCompatActivity() {
 
     private fun refreshScreen() {
         screenRevision.intValue += 1
+    }
+
+    private fun searchWiktionary(name: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(wiktionarySearchUrl(name)))
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.review_no_browser, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun updateName() {

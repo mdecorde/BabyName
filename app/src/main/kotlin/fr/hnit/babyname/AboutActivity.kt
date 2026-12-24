@@ -17,6 +17,8 @@ class AboutActivity : AppCompatActivity() {
         setContentView(R.layout.activity_about)
 
         val aboutAppTextView = findViewById<TextView>(R.id.about_app_text)
-        aboutAppTextView.text = String.format(getString(R.string.about_app), BuildConfig.VERSION_NAME)
+        aboutAppTextView.text =
+            String.format(getString(R.string.about_app), BuildConfig.VERSION_NAME) +
+                "\n\n" + getString(R.string.name_meaning_sources)
      }
 }

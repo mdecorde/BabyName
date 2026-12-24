@@ -254,9 +254,14 @@
     <string name="review_more_actions">More review actions</string>
     <string name="review_name_progress">Name %1$d of %2$d</string>
     <string name="review_percent_complete">%1$d%% reviewed</string>
+    <string name="review_name_meaning">Meaning: %1$s</string>
+    <string name="review_name_meaning_variant">Meaning of related variant %1$s: %2$s</string>
+    <string name="review_search_wiktionary">Search Wiktionary</string>
+    <string name="review_no_browser">No browser available to open Wiktionary.</string>
     <string name="review_rating_label">Your rating · 0 to 7 stars</string>
     <string name="review_rating_value">%1$.1f / 7</string>
     <string name="review_rating_accessibility">Rate %1$s</string>
+    <string name="name_meaning_sources">Name meanings and aliases from bluzi/name-db (MIT License; Copyright 2017 Eliran Pe\'er): https://github.com/bluzi/name-db. Variant relationships from Onomaverse Names Datasets v2026.10 (CC BY 4.0). Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0.</string>
     <string name="review_match_count">%1$d names match · %2$d total</string>
     <string name="navigate_back">Back</string>
     <string name="remaining_names">%d remaining names to review.</string>
