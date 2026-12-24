@@ -287,6 +287,7 @@ class BabyNameProjectTest {
         assertEquals(project.scores, restored.scores)
         assertEquals(project.nexts, restored.nexts)
         assertEquals(project.nextsIndex, restored.nextsIndex)
+        assertEquals(BabyNameProject.CURRENT_NAME_ID_LAYOUT_VERSION, restored.nameIdLayoutVersion)
         assertEquals(project.removedNames, restored.removedNames)
     }
 
@@ -303,6 +304,7 @@ class BabyNameProjectTest {
         assertEquals("legacy-id", restored.iD)
         assertEquals(BabyNameProject.GenderSelection.MALE, restored.genderSelection)
         assertFalse(restored.includeNeutralNames)
+        assertEquals(0, restored.nameIdLayoutVersion)
         assertTrue(restored.removedNames.isEmpty())
         restored.removedNames[1] = RemovedName(2f, 0)
         assertEquals(2f, restored.removedNames[1]?.score)

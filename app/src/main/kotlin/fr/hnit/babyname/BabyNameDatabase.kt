@@ -23,6 +23,9 @@ class BabyNameDatabase {
     public var isLoaded = false
     private var allNames = arrayListOf<BabyName>()
     private var customNames = listOf<String>()
+    internal var legacyReloadNames: List<String> = emptyList()
+        private set
+    internal val hasCustomNames: Boolean get() = customNames.isNotEmpty()
 
     fun initialize(ctx: Context) {
         if (fileExists(ctx, DATABASE_PATH)) {
@@ -159,12 +162,31 @@ class BabyNameDatabase {
 
     // The input is expected to be a sorted and distinct list
     fun setNames(newNamesInput: ArrayList<BabyName>) {
-        // sort to find duplicates and for binary search
+        val newNames = buildNameList(newNamesInput, legacyReload = false)
+        legacyReloadNames = if (customNames.isEmpty()) newNames.map { it.name }
+            else buildNameList(newNamesInput, legacyReload = true).map { it.name }
+
+        if (allNames.isNotEmpty()) {
+            val map = HashMap<Int, Int>()
+            val newIds = newNames.associate { it.name to it.id }
+            for (oldIndex in allNames.indices) {
+                map[oldIndex] = newIds[allNames[oldIndex].name] ?: -1
+            }
+            for (project in MainActivity.projects) {
+                project.updateIDs(map)
+            }
+        }
+
+        allNames = newNames
+        isLoaded = true
+    }
+
+    private fun buildNameList(input: List<BabyName>, legacyReload: Boolean): ArrayList<BabyName> {
+        val newNamesInput = input.map { BabyName(it.id, it.name, it.origins) }.toMutableList()
         newNamesInput.sortBy { it.name }
 
-        // merge duplicate names
         val newNames = ArrayList<BabyName>()
-        for (name in newNamesInput) {
+        for ((index, name) in newNamesInput.withIndex()) {
             val last = newNames.lastOrNull()
             if (last != null && name.name == last.name) {
                 val mergedName = mergeBabyNames(last, name)
@@ -173,41 +195,17 @@ class BabyNameDatabase {
                 newNames.add(name)
             }
 
-            appendCustomNames(newNames, customNames)
+            if (legacyReload && index == 0) appendCustomNames(newNames, customNames)
         }
+        if (!legacyReload) appendCustomNames(newNames, customNames)
 
-        // fix all indices
         for (id in newNames.indices) {
             newNames[id].id = id
         }
-
-        if (allNames.isNotEmpty()) {
-            // record id changes
-            val map = HashMap<Int, Int>()
-
-            val newIds = newNames.associate { it.name to it.id }
-            for (oldIndex in allNames.indices) {
-                val oldName = allNames[oldIndex]
-                val newIndex = newIds[oldName.name] ?: -1
-                if (newIndex < 0) {
-                    // name does not exist anymore
-                    map[oldIndex] = -1
-                } else {
-                    // index changed
-                    map[oldIndex] = newIndex
-                }
-            }
-
-            // update projects
-            for (project in MainActivity.projects) {
-                project.updateIDs(map)
-            }
-        }
-
-        // set new names as last step
-        allNames = newNames
-        isLoaded = true
+        return newNames
     }
+
+    internal fun namesInIdOrder(): List<String> = allNames.map { it.name }
 
     fun getAllOriginNames(): HashSet<String> {
         val all = HashSet<String>()

@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recovery_title">Vérifier les prénoms enregistrés : %1$s</string>
+    <string name="recovery_choose_layout">Une version précédente pouvait modifier les identifiants des prénoms après un redémarrage. Choisissez quand cette liste a été enregistrée pour la dernière fois, puis vérifiez tous les prénoms et notes avant de confirmer. En cas de doute, ou si des prénoms ont été ajoutés après plusieurs redémarrages, décidez plus tard. Le fichier original sera sauvegardé avant toute modification.</string>
+    <string name="recovery_before_reload">Avant redémarrage</string>
+    <string name="recovery_after_reload">Après redémarrage</string>
+    <string name="recovery_defer">Décider plus tard</string>
+    <string name="recovery_preview_title">Vérifier les prénoms et notes</string>
+    <string name="recovery_preview_intro">Vérifiez toute la liste, y compris les prénoms retirés. Confirmez uniquement si elle correspond à votre liste enregistrée. Un tiret indique une absence de note.</string>
+    <string name="recovery_invalid">Cette interprétation ne peut pas conserver tous les identifiants. Choisissez l’autre option ou décidez plus tard.</string>
+    <string name="recovery_unknown_id">Identifiant inconnu %1$d</string>
+    <string name="recovery_candidate">Identifiant %1$d · %2$s · note %3$s</string>
+    <string name="recovery_removed">Retiré : identifiant %1$d · %2$s · note %3$s</string>
+    <string name="recovery_confirm">Confirmer et sauvegarder</string>
+    <string name="recovery_choose_again">Choisir à nouveau</string>
+    <string name="recovery_deferred">Liste inchangée et masquée. Redémarrez l’application pour décider plus tard.</string>
+    <string name="recovery_save_failed">La récupération n’a pas été enregistrée : %1$s</string>
+    <string name="recovery_read_failed">Impossible de lire %1$s. Le fichier reste inchangé.</string>
     <string name="review_search_action">Chercher</string>
     <string name="review_search_title">Chercher un prénom à évaluer</string>
     <string name="review_search_label">Prénom</string>

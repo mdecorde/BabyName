@@ -17,4 +17,28 @@ class BabyNameDatabaseTest {
 
         assertEquals(listOf("Alice", "Bob"), names.map { it.name })
     }
+
+    @Test
+    fun customNamesRemainAfterDatabaseEntriesOnReload() {
+        val database = BabyNameDatabase()
+        val customNames = BabyNameDatabase::class.java.getDeclaredField("customNames")
+        customNames.isAccessible = true
+        customNames.set(database, listOf("Zoë", "Ari"))
+        database.setNames(BabyNameDatabase.deserializeNames("Bob;Ireland:M;\nAlice;France:F;\n"))
+
+        assertEquals(listOf("Alice", "Bob", "Zoë", "Ari"), database.namesInIdOrder())
+        assertEquals(listOf("Alice", "Zoë", "Ari", "Bob"), database.legacyReloadNames)
+    }
+
+    @Test
+    fun customNameAlsoInDatabaseIsNotDuplicatedOnReload() {
+        val database = BabyNameDatabase()
+        val customNames = BabyNameDatabase::class.java.getDeclaredField("customNames")
+        customNames.isAccessible = true
+        customNames.set(database, listOf("Charlie"))
+        database.setNames(BabyNameDatabase.deserializeNames("Alice;France:F;\nBob;Ireland:M;\nCharlie;France:M;\n"))
+
+        assertEquals(listOf("Alice", "Bob", "Charlie"), database.namesInIdOrder())
+        assertEquals(listOf("Alice", "Charlie", "Bob", "Charlie"), database.legacyReloadNames)
+    }
 }

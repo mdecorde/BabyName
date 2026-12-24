@@ -1,4 +1,20 @@
 <resources>
+    <string name="recovery_title">Review saved names: %1$s</string>
+    <string name="recovery_choose_layout">A previous version could change name IDs after restarting. Choose when this run was last saved, then check every name and rating before confirming. If you are unsure, or names were added across multiple restarts, defer recovery. The original file will be backed up before changes.</string>
+    <string name="recovery_before_reload">Before restart</string>
+    <string name="recovery_after_reload">After restart</string>
+    <string name="recovery_defer">Decide later</string>
+    <string name="recovery_preview_title">Check names and ratings</string>
+    <string name="recovery_preview_intro">Check the entire list, including removed names. Confirm only if it matches your saved run. A dash means no rating.</string>
+    <string name="recovery_invalid">This interpretation cannot preserve all saved IDs. Choose the other option or decide later.</string>
+    <string name="recovery_unknown_id">Unknown ID %1$d</string>
+    <string name="recovery_candidate">ID %1$d · %2$s · rating %3$s</string>
+    <string name="recovery_removed">Removed: ID %1$d · %2$s · rating %3$s</string>
+    <string name="recovery_confirm">Confirm and back up</string>
+    <string name="recovery_choose_again">Choose again</string>
+    <string name="recovery_deferred">Run left unchanged and hidden. Restart the app to decide later.</string>
+    <string name="recovery_save_failed">Recovery was not saved: %1$s</string>
+    <string name="recovery_read_failed">Could not read %1$s. The file was left unchanged.</string>
     <string name="review_search_action">Find</string>
     <string name="review_search_title">Find a review name</string>
     <string name="review_search_label">Name</string>

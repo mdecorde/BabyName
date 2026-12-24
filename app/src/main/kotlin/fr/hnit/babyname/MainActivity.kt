@@ -16,6 +16,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.mutableIntStateOf
 import fr.hnit.babyname.ui.theme.BabyNameTheme
 import kotlin.concurrent.thread
+import java.io.ByteArrayInputStream
+import java.io.ObjectInputStream
+import android.util.AtomicFile
+import java.io.File
 
 interface UpdateViewListener {
     fun updateView()
@@ -85,9 +89,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
                     initializeProjects()
                 }
 
-                runOnUiThread {
-                    updateView()
-                }
+                runOnUiThread { updateView() }
             }
         }
 
@@ -114,29 +116,77 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
     }
 
     private fun initializeProjects() {
-        for (filename in this.fileList()) {
+        val loaded = mutableListOf<BabyNameProject>()
+        val pending = mutableListOf<Triple<String, BabyNameProject, PendingNameIdRecovery>>()
+        val filenames = this.fileList().map {
+            if (it.endsWith(".baby.bak")) it.removeSuffix(".bak") else it
+        }.distinct()
+        for (filename in filenames) {
             if (filename.endsWith(".baby")) {
                 //Log.d(this, "Loading $filename")
                 try {
-                    val project = BabyNameProject.readProject(filename, this)
-                    if (project != null) {
-                        projects.add(project)
+                    val original = AtomicFile(File(filesDir, filename)).openRead().use { it.readBytes() }
+                    val project = ObjectInputStream(ByteArrayInputStream(original))
+                        .use { it.readObject() as BabyNameProject }
+                    if (project.nameIdLayoutVersion > BabyNameProject.CURRENT_NAME_ID_LAYOUT_VERSION) {
+                        throw IllegalStateException("Unsupported name ID layout")
+                    } else if (project.nameIdLayoutVersion == 0 &&
+                        (database.hasCustomNames || hasPendingNameIdRecovery(this, filename))
+                    ) {
+                        val snapshot = loadOrCreatePendingRecovery(
+                            this, filename, original, database.namesInIdOrder(), database.legacyReloadNames
+                        )
+                        pending.add(Triple(filename, project, snapshot))
                     } else {
-                        runOnUiThread {
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Error: could not read baby name project from $filename",
-                                Toast.LENGTH_LONG
-                            ).show()
+                        if (hasPendingNameIdRecovery(this, filename)) {
+                            clearPendingNameIdRecovery(this, filename)
                         }
+                        if (project.nameIdLayoutVersion == 0) {
+                            project.nameIdLayoutVersion = BabyNameProject.CURRENT_NAME_ID_LAYOUT_VERSION
+                        }
+                        loaded.add(project)
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    runOnUiThread {
+                        Toast.makeText(this, getString(R.string.recovery_read_failed, filename), Toast.LENGTH_LONG).show()
+                        finish()
+                    }
+                    return
                 }
             }
         }
-
-        projects_isLoaded = true
+        runOnUiThread {
+            fun recoverNext(index: Int) {
+                if (isFinishing || isDestroyed) return
+                if (index == pending.size) {
+                    projects.addAll(loaded)
+                    projects_isLoaded = true
+                    updateView()
+                    return
+                }
+                val (filename, project, snapshot) = pending[index]
+                showNameIdRecovery(
+                    this, filename, project, snapshot.beforeReload,
+                    snapshot.afterReload, database.namesInIdOrder(), snapshot.originalSha256
+                ) { recovered ->
+                    if (recovered != null) {
+                        try {
+                            clearPendingNameIdRecovery(this, filename)
+                            loaded.add(recovered)
+                        } catch (e: Exception) {
+                            Toast.makeText(this, getString(R.string.recovery_save_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
+                            finish()
+                            return@showNameIdRecovery
+                        }
+                    } else {
+                        Toast.makeText(this, R.string.recovery_deferred, Toast.LENGTH_LONG).show()
+                    }
+                    recoverNext(index + 1)
+                }
+            }
+            recoverNext(0)
+        }
     }
 
     private fun doResetScores(project: BabyNameProject) {

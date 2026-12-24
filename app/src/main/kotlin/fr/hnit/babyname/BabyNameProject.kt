@@ -33,6 +33,8 @@ class BabyNameProject() : Serializable {
     var nexts = listOf<Int>()
     // Index into nexts, may be -1 .. (nexts.size - 1)
     var nextsIndex = -1
+    // Absent in older serialized projects, where JVM deserialization supplies zero.
+    internal var nameIdLayoutVersion = CURRENT_NAME_ID_LAYOUT_VERSION
     // Missing reference fields deserialize as null in projects saved before this field existed.
     private var removedNamesData: HashMap<Int, RemovedName>? = HashMap()
 
@@ -77,6 +79,7 @@ class BabyNameProject() : Serializable {
         project.scores = HashMap(scores)
         project.nexts = nexts.toMutableList()
         project.nextsIndex = nextsIndex
+        project.nameIdLayoutVersion = nameIdLayoutVersion
         project.removedNames = HashMap(removedNames)
         return project
     }
@@ -286,6 +289,7 @@ class BabyNameProject() : Serializable {
     }
 
     companion object {
+        internal const val CURRENT_NAME_ID_LAYOUT_VERSION = 1
         private const val serialVersionUID = -8303271013051883667L
 
         const val DROP_RATE_PERCENT = 20
