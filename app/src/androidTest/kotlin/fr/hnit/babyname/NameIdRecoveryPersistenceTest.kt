@@ -31,6 +31,9 @@ class NameIdRecoveryPersistenceTest {
             val project = BabyNameProject().apply {
                 nexts = listOf(1)
                 scores[1] = 4f
+                reactions[1] = Reaction.LOVE
+                reactions[0] = Reaction.PASS
+                removedNames[2] = RemovedName(null, 0, Reaction.MAYBE)
                 nameIdLayoutVersion = 0
             }
             val original = ByteArrayOutputStream().also {
@@ -63,8 +66,12 @@ class NameIdRecoveryPersistenceTest {
             val metadata = JSONObject(backupMetadata.readText())
             assertEquals("Bob", metadata.getJSONObject("beforeReload").getString("1"))
             assertEquals("Zoë", metadata.getJSONObject("afterReload").getString("1"))
+            assertEquals("Alice", metadata.getJSONObject("afterReload").getString("0"))
+            assertEquals("Bob", metadata.getJSONObject("afterReload").getString("2"))
             val saved = ObjectInputStream(originalFile.inputStream()).use { it.readObject() as BabyNameProject }
             assertEquals(listOf(2), saved.nexts)
+            assertEquals(mapOf(2 to Reaction.LOVE, 0 to Reaction.PASS), saved.reactions)
+            assertEquals(Reaction.MAYBE, saved.removedNames[1]?.reaction)
             assertEquals(1, saved.nameIdLayoutVersion)
             clearPendingNameIdRecovery(context, filename)
             assertFalse(pendingFile.exists())

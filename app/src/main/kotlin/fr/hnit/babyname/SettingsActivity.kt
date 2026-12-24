@@ -7,6 +7,7 @@ package fr.hnit.babyname
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -15,21 +16,44 @@ import fr.hnit.babyname.ui.theme.BabyNameTheme
 
 class SettingsActivity : AppCompatActivity() {
     private val nextOnRating = mutableStateOf(false)
+    private val judgmentMode = mutableStateOf(ReviewJudgmentMode.REACTIONS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         supportActionBar?.hide()
+        if (!MainActivity.settings.isLoaded) {
+            Toast.makeText(this, R.string.settings_load_failed, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         nextOnRating.value = MainActivity.settings.nextOnRating
+        judgmentMode.value = MainActivity.settings.judgmentMode
 
         setContent {
             BabyNameTheme {
                 SettingsScreen(
                     nextOnRating = nextOnRating.value,
+                    judgmentMode = judgmentMode.value,
+                    onJudgmentModeChanged = { mode ->
+                        val old = MainActivity.settings.judgmentMode
+                        MainActivity.settings.judgmentMode = mode
+                        if (MainActivity.settings.save(applicationContext)) {
+                            judgmentMode.value = mode
+                        } else {
+                            MainActivity.settings.judgmentMode = old
+                            Toast.makeText(this, R.string.settings_save_failed, Toast.LENGTH_LONG).show()
+                        }
+                    },
                     onNextOnRatingChanged = { isChecked ->
-                        nextOnRating.value = isChecked
+                        val old = MainActivity.settings.nextOnRating
                         MainActivity.settings.nextOnRating = isChecked
-                        MainActivity.settings.save(applicationContext)
+                        if (MainActivity.settings.save(applicationContext)) {
+                            nextOnRating.value = isChecked
+                        } else {
+                            MainActivity.settings.nextOnRating = old
+                            Toast.makeText(this, R.string.settings_save_failed, Toast.LENGTH_LONG).show()
+                        }
                     },
                     onBack = { finish() },
                     onDatabase = {

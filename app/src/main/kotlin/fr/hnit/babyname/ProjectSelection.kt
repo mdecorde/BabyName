@@ -26,9 +26,13 @@ internal fun updateProjectCandidates(
             if (removed?.score != null && id !in project.scores) {
                 project.scores[id] = removed.score
             }
+            if (removed?.reaction != null && id !in project.reactions) {
+                project.reactions[id] = removed.reaction
+            }
         }
     } else {
         project.scores.clear()
+        project.reactions.clear()
         project.removedNames.clear()
     }
     project.nextsIndex = -1
@@ -44,6 +48,7 @@ internal fun applyEditedProject(project: BabyNameProject, editedProject: BabyNam
     project.pattern = editedProject.pattern
     project.nexts = editedProject.nexts.toList()
     project.scores = HashMap(editedProject.scores)
+    project.reactions = HashMap(editedProject.reactions)
     project.removedNames = HashMap(editedProject.removedNames)
     project.nextsIndex = editedProject.nextsIndex
     project.needSaving = true

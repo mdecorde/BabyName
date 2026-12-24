@@ -264,10 +264,11 @@ class BabyNameProjectTest {
         project.originsSelectionLogic = BabyNameProject.OriginsLogic.AND
         project.pattern = Pattern.compile("A.*")
         project.scores[2] = 4.5f
+        project.reactions[2] = Reaction.MAYBE
         project.nexts = listOf(2, 4, 6)
         project.nextsIndex = 1
         project.removedNames[8] = RemovedName(3.5f, 2)
-        project.removedNames[9] = RemovedName(null, 0)
+        project.removedNames[9] = RemovedName(null, 0, Reaction.PASS)
 
         val bytes = ByteArrayOutputStream().use { output ->
             ObjectOutputStream(output).use { it.writeObject(project) }
@@ -285,6 +286,7 @@ class BabyNameProjectTest {
         assertEquals(project.originsSelectionLogic, restored.originsSelectionLogic)
         assertEquals(project.pattern.toString(), restored.pattern.toString())
         assertEquals(project.scores, restored.scores)
+        assertEquals(project.reactions, restored.reactions)
         assertEquals(project.nexts, restored.nexts)
         assertEquals(project.nextsIndex, restored.nextsIndex)
         assertEquals(BabyNameProject.CURRENT_NAME_ID_LAYOUT_VERSION, restored.nameIdLayoutVersion)
@@ -306,6 +308,7 @@ class BabyNameProjectTest {
         assertFalse(restored.includeNeutralNames)
         assertEquals(0, restored.nameIdLayoutVersion)
         assertTrue(restored.removedNames.isEmpty())
+        assertTrue(restored.reactions.isEmpty())
         restored.removedNames[1] = RemovedName(2f, 0)
         assertEquals(2f, restored.removedNames[1]?.score)
     }
@@ -400,6 +403,79 @@ class BabyNameProjectTest {
         project.resetScores()
         assertTrue(project.scores.isEmpty())
         assertEquals(RemovedName(null, 1), project.removedNames[20])
+    }
+
+    @Test
+    fun reactionRankingAndResetDoNotAlterStars() {
+        val project = BabyNameProject()
+        project.scores.putAll(mapOf(1 to 5f, 2 to 3f))
+        project.reactions.putAll(mapOf(1 to Reaction.PASS, 2 to Reaction.MAYBE, 3 to Reaction.LOVE))
+        project.removedNames[4] = RemovedName(4f, 0, Reaction.LOVE)
+
+        assertEquals(listOf(3, 2), project.getTop10(ReviewJudgmentMode.REACTIONS))
+        assertEquals(listOf(1, 2), project.getTop10(ReviewJudgmentMode.STARS))
+        project.resetReactions()
+        assertEquals(mapOf(1 to 5f, 2 to 3f), project.scores)
+        assertEquals(RemovedName(4f, 0), project.removedNames[4])
+    }
+
+    @Test
+    fun removingAndRestoringKeepsBothJudgments() {
+        val names = mutableListOf(1)
+        val scores = hashMapOf(1 to 4f)
+        val reactions = hashMapOf(1 to Reaction.PASS)
+        val removed = hashMapOf<Int, RemovedName>()
+        val state = ReviewRemovalState(names, scores, removed, reactions)
+        assertTrue(state.remove(1))
+        assertTrue(scores.isEmpty())
+        assertTrue(reactions.isEmpty())
+        assertTrue(state.restore(1))
+        assertEquals(4f, scores[1])
+        assertEquals(Reaction.PASS, reactions[1])
+    }
+
+    @Test
+    fun clonedAndRemappedReactionsRemainIndependent() {
+        val project = BabyNameProject()
+        project.nexts = listOf(1, 2)
+        project.scores.putAll(mapOf(1 to 2f, 2 to 4f))
+        project.reactions.putAll(mapOf(1 to Reaction.LOVE, 2 to Reaction.MAYBE))
+        val clone = project.cloneProject()
+        clone.reactions.remove(1)
+        assertEquals(Reaction.LOVE, project.reactions[1])
+        project.updateIDs(hashMapOf(1 to 7))
+        assertEquals(mapOf(7 to Reaction.LOVE, 2 to Reaction.MAYBE), project.reactions)
+        assertEquals(mapOf(7 to 2f, 2 to 4f), project.scores)
+    }
+
+    @Test
+    fun initialModeDistinguishesExistingDataFromNewInstall() {
+        assertEquals(ReviewJudgmentMode.STARS, initialJudgmentMode(true))
+        assertEquals(ReviewJudgmentMode.REACTIONS, initialJudgmentMode(false))
+        assertEquals(ReviewJudgmentMode.STARS, savedJudgmentMode(null))
+        assertEquals(ReviewJudgmentMode.REACTIONS, savedJudgmentMode("REACTIONS"))
+        assertEquals(ReviewJudgmentMode.STARS, savedJudgmentMode("STARS"))
+        assertEquals("run.baby", projectFileName("run.baby.bak"))
+        assertEquals("run.baby", projectFileName("run.baby"))
+        assertEquals(null, projectFileName("settings.json"))
+    }
+
+    @Test
+    fun editingAndSavingAReviewPreservesBothModes() {
+        val project = BabyNameProject()
+        project.nexts = listOf(1, 2)
+        project.scores[1] = 4f
+        project.reactions[1] = Reaction.MAYBE
+        val edited = project.cloneProject()
+        updateProjectCandidates(edited, listOf(2, 3), true, project.nexts, project.scores)
+        applyEditedProject(project, edited)
+        assertEquals(4f, project.scores[1])
+        assertEquals(Reaction.MAYBE, project.reactions[1])
+
+        saveFlipReview(project, listOf(1, 2), project.scores, 0, project.removedNames, project.reactions)
+        saveScrollReview(project, listOf(1, 2), project.scores, project.removedNames, project.reactions)
+        assertEquals(4f, project.scores[1])
+        assertEquals(Reaction.MAYBE, project.reactions[1])
     }
 
     @Test

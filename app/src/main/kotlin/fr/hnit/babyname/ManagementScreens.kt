@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun SettingsScreen(
     nextOnRating: Boolean,
+    judgmentMode: ReviewJudgmentMode,
+    onJudgmentModeChanged: (ReviewJudgmentMode) -> Unit,
     onNextOnRatingChanged: (Boolean) -> Unit,
     onBack: () -> Unit,
     onDatabase: () -> Unit
@@ -69,6 +73,33 @@ internal fun SettingsScreen(
         ) {
             AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_judgment_mode),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_judgment_mode_summary),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ReviewJudgmentMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = judgmentMode == mode,
+                                    role = Role.RadioButton,
+                                    onClick = { onJudgmentModeChanged(mode) }
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = judgmentMode == mode, onClick = null)
+                            Text(stringResource(
+                                if (mode == ReviewJudgmentMode.STARS) R.string.settings_stars
+                                else R.string.settings_reactions
+                            ))
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                     Text(
                         text = stringResource(R.string.settings_next_on_rating),
                         style = MaterialTheme.typography.titleLarge

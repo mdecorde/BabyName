@@ -29,4 +29,10 @@ class TopNamesPresentationTest {
             formatTopNames(emptyList(), emptyMessage = "No names rated")
         )
     }
+
+    @Test
+    fun reactionCopyUsesLocalizedLabelsRatherThanScores() {
+        val names = listOf(TopNameRow("Amina", "", 0f, Reaction.LOVE))
+        assertEquals("Amina: J’adore\n", formatTopNames(names, "Empty") { "J’adore" })
+    }
 }

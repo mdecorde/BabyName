@@ -51,11 +51,17 @@ private fun showRecoveryPreview(
     originalSha256: String,
     onFinished: (BabyNameProject?) -> Unit
 ) {
+    fun reactionLabel(reaction: Reaction?): String = when (reaction) {
+        Reaction.LOVE -> activity.getString(R.string.reaction_love)
+        Reaction.MAYBE -> activity.getString(R.string.reaction_maybe)
+        Reaction.PASS -> activity.getString(R.string.reaction_pass)
+        null -> "—"
+    }
     val preview = previewNameIdRecovery(
         project, source, target,
         unknownName = { activity.getString(R.string.recovery_unknown_id, it) },
-        candidateRow = { id, name, score -> activity.getString(R.string.recovery_candidate, id, name, score) },
-        removedRow = { id, name, score -> activity.getString(R.string.recovery_removed, id, name, score) }
+        candidateRow = { id, name, score, reaction -> activity.getString(R.string.recovery_candidate, id, name, score, reactionLabel(reaction)) },
+        removedRow = { id, name, score, reaction -> activity.getString(R.string.recovery_removed, id, name, score, reactionLabel(reaction)) }
     )
     val list = ListView(activity).apply {
         addHeaderView(android.widget.TextView(activity).apply {
