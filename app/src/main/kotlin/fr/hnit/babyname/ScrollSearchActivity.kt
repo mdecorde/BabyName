@@ -18,10 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import fr.hnit.babyname.BabyNameProject.Companion.DROP_RATE_PERCENT
 import fr.hnit.babyname.ui.theme.BabyNameTheme
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 
 internal data class ReviewMatch(val begin: Int, val length: Int)
+
+internal fun sortReviewSnapshot(
+    ids: List<Int>,
+    comparator: (Int, Int) -> Int
+): List<Int> = ids.sortedWith(comparator)
 
 class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
@@ -33,7 +37,6 @@ class ScrollSearchActivity : AppCompatActivity() {
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
-    private val nextsLock = ReentrantLock()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -193,45 +196,46 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun sortNexts() {
+        val nextsCopy = nexts.toList()
         val sortPatternCopy = sortPattern.toMutableList()
         val scoresCopy = HashMap(scores)
         thread(start = true) {
-            nextsLock.lock()
-            try {
-                if (sortPatternCopy != sortPattern || scoresCopy != scores) {
-                    return@thread
-                }
+            val sortedNexts = sortReviewSnapshot(nextsCopy) { i, j ->
+                val a = MainActivity.database.getName(i)
+                val b = MainActivity.database.getName(j)
+                val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
+                val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
 
-                nexts.sortWith { i, j ->
-                    val a = MainActivity.database.getName(i)
-                    val b = MainActivity.database.getName(j)
-                    val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
-                    val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
-
-                    if (aMatchLength != bMatchLength) {
-                        bMatchLength - aMatchLength
+                if (aMatchLength != bMatchLength) {
+                    bMatchLength - aMatchLength
+                } else {
+                    val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
+                    val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
+                    if (aScore != bScore) {
+                        bScore - aScore
                     } else {
-                        val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
-                        val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
-                        if (aScore != bScore) {
-                            bScore - aScore
+                        val aSoundexScore = getSoundexScore(scoresCopy, a)
+                        val bSoundexScore = getSoundexScore(scoresCopy, b)
+                        if (aSoundexScore != bSoundexScore) {
+                            bSoundexScore - aSoundexScore
                         } else {
-                            val aSoundexScore = getSoundexScore(scoresCopy, a)
-                            val bSoundexScore = getSoundexScore(scoresCopy, b)
-                            if (aSoundexScore != bSoundexScore) {
-                                bSoundexScore - aSoundexScore
-                            } else {
-                                getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
-                            }
+                            getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
                         }
                     }
                 }
-                runOnUiThread {
-                    sortRevision.intValue += 1
-                    refreshScreen()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed ||
+                    sortPatternCopy != sortPattern ||
+                    scoresCopy != scores ||
+                    nextsCopy.size != nexts.size ||
+                    nextsCopy.toSet() != nexts.toSet()
+                ) {
+                    return@runOnUiThread
                 }
-            } finally {
-                nextsLock.unlock()
+                nexts = ArrayList(sortedNexts)
+                sortRevision.intValue += 1
+                refreshScreen()
             }
         }
     }

@@ -23,9 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -132,7 +132,7 @@ internal fun FlipReviewScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -159,7 +159,7 @@ internal fun FlipReviewScreen(
                     .padding(top = 8.dp)
             )
             Spacer(Modifier.height(20.dp))
-            Card(
+            AppSurfaceCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 320.dp)
@@ -238,7 +238,10 @@ internal fun FlipReviewScreen(
                 OutlinedButton(
                     onClick = onPrevious,
                     enabled = canGoPrevious,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(13.dp)
                 ) {
                     Text(stringResource(R.string.previous))
                 }
@@ -256,14 +259,20 @@ internal fun FlipReviewScreen(
                         }
                     },
                     enabled = name != null,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(13.dp)
                 ) {
                     Text(stringResource(R.string.remove))
                 }
                 Button(
                     onClick = onNext,
                     enabled = canGoNext,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(13.dp)
                 ) {
                     Text(stringResource(R.string.next))
                 }
@@ -311,7 +320,7 @@ internal fun ListReviewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -323,9 +332,14 @@ internal fun ListReviewScreen(
                     onValueChange = onSearchTextChange,
                     modifier = Modifier.weight(1f),
                     label = { Text(stringResource(R.string.pattern)) },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
                 )
-                OutlinedButton(onClick = onSort) {
+                OutlinedButton(
+                    onClick = onSort,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
                     Text(stringResource(R.string.button_sort))
                 }
             }
@@ -338,10 +352,12 @@ internal fun ListReviewScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(items = items, key = { _, item -> item.id }) { index, item ->
                     val dismissState = rememberSwipeToDismissBoxState()
+                    val showRemoveBackground =
+                        dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
                     LaunchedEffect(dismissState.currentValue, item.id) {
                         if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
                             val undo = onRemove(item.id)
@@ -366,18 +382,27 @@ internal fun ListReviewScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                    .background(
+                                        color = if (showRemoveBackground) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        shape = RoundedCornerShape(20.dp)
+                                    )
                                     .padding(horizontal = 20.dp),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                Text(
-                                    text = stringResource(R.string.remove),
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
+                                if (showRemoveBackground) {
+                                    Text(
+                                        text = stringResource(R.string.remove),
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
                             }
                         }
                     ) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                             val ratingDescription = stringResource(
                                 R.string.review_rating_accessibility,
                                 item.name
@@ -468,6 +493,7 @@ private fun ReviewSurface(
     val backDescription = stringResource(R.string.navigate_back)
     Scaffold(
         modifier = Modifier.imePadding(),
+        containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(

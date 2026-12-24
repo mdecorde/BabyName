@@ -5,10 +5,8 @@
 
 package fr.hnit.babyname
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,8 +23,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,8 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,36 +51,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-private val SavedRunsLightColors = lightColorScheme(
-    primary = Color(0xFF514B8A),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE8E4FF),
-    onPrimaryContainer = Color(0xFF302B60),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1C1B20),
-    surfaceVariant = Color(0xFFF7F6FA),
-    onSurfaceVariant = Color(0xFF666471),
-    outline = Color(0xFFC8C5D1),
-    outlineVariant = Color(0xFFE5E2EB),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF1C1B20)
-)
-
-private val SavedRunsDarkColors = darkColorScheme(
-    primary = Color(0xFFC8C1FF),
-    onPrimary = Color(0xFF2A245D),
-    primaryContainer = Color(0xFF3D376E),
-    onPrimaryContainer = Color(0xFFE8E4FF),
-    surface = Color(0xFF1C1B20),
-    onSurface = Color(0xFFE6E1E9),
-    surfaceVariant = Color(0xFF2D2B33),
-    onSurfaceVariant = Color(0xFFC8C5D1),
-    outline = Color(0xFF918E9A),
-    outlineVariant = Color(0xFF4B4852),
-    background = Color(0xFF1C1B20),
-    onBackground = Color(0xFFE6E1E9)
-)
 
 internal enum class NameReviewMode {
     SCROLL,
@@ -133,7 +96,7 @@ internal fun SavedRunsScreen(
     }
 
     MaterialTheme(
-        colorScheme = if (isDarkTheme) SavedRunsDarkColors else SavedRunsLightColors
+        colorScheme = fr.hnit.babyname.ui.theme.babyNameColorScheme(isDarkTheme)
     ) {
         Scaffold(
             modifier = Modifier.imePadding(),
@@ -365,14 +328,7 @@ private fun SavedRunCard(
     val project = run.project
     val summary = run.summary
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -414,6 +370,13 @@ private fun SavedRunCard(
                         expanded = runMenuExpanded,
                         onDismissRequest = { runMenuExpanded = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.saved_runs_edit_filters)) },
+                            onClick = {
+                                runMenuExpanded = false
+                                onEditFilters(project)
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.saved_runs_clone)) },
                             onClick = {
@@ -488,38 +451,24 @@ private fun SavedRunCard(
                 )
             }
 
-            BoxWithConstraints(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (maxWidth < 330.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReviewNamesButton(
-                            project = project,
-                            onReviewNames = onReviewNames,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        EditFiltersButton(
-                            project = project,
-                            onEditFilters = onEditFilters,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReviewNamesButton(
-                            project = project,
-                            onReviewNames = onReviewNames,
-                            modifier = Modifier.weight(1f)
-                        )
-                        EditFiltersButton(
-                            project = project,
-                            onEditFilters = onEditFilters,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+                ReviewNamesButton(
+                    project = project,
+                    mode = NameReviewMode.SCROLL,
+                    onReviewNames = onReviewNames,
+                    modifier = Modifier.weight(1f)
+                )
+                ReviewNamesButton(
+                    project = project,
+                    mode = NameReviewMode.FLIP,
+                    onReviewNames = onReviewNames,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -528,65 +477,42 @@ private fun SavedRunCard(
 @Composable
 private fun ReviewNamesButton(
     project: BabyNameProject,
+    mode: NameReviewMode,
     onReviewNames: (BabyNameProject, NameReviewMode) -> Unit,
     modifier: Modifier
 ) {
-    var reviewMenuExpanded by remember(project.iD) { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
+    val isScroll = mode == NameReviewMode.SCROLL
+    val label = stringResource(
+        if (isScroll) R.string.saved_runs_review_scroll else R.string.saved_runs_review_flip
+    )
+    if (isScroll) {
         Button(
-            onClick = { reviewMenuExpanded = true },
-            modifier = Modifier
+            onClick = { onReviewNames(project, mode) },
+            modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
             shape = RoundedCornerShape(13.dp)
         ) {
             Text(
-                text = stringResource(R.string.saved_runs_review_names),
+                text = label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        DropdownMenu(
-            expanded = reviewMenuExpanded,
-            onDismissRequest = { reviewMenuExpanded = false }
+    } else {
+        OutlinedButton(
+            onClick = { onReviewNames(project, mode) },
+            modifier = modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(13.dp)
         ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.saved_runs_review_scroll)) },
-                onClick = {
-                    reviewMenuExpanded = false
-                    onReviewNames(project, NameReviewMode.SCROLL)
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.saved_runs_review_flip)) },
-                onClick = {
-                    reviewMenuExpanded = false
-                    onReviewNames(project, NameReviewMode.FLIP)
-                }
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Composable
-private fun EditFiltersButton(
-    project: BabyNameProject,
-    onEditFilters: (BabyNameProject) -> Unit,
-    modifier: Modifier
-) {
-    OutlinedButton(
-        onClick = { onEditFilters(project) },
-        modifier = modifier.heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(13.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.saved_runs_edit_filters),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
