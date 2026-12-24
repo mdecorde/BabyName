@@ -30,6 +30,9 @@
             android:name=".DatabaseActivity"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name=".TopNamesActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".AboutActivity"
             android:parentActivityName=".MainActivity" />
     </application>

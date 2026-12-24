@@ -5,24 +5,37 @@
 
 package fr.hnit.babyname
 
+import android.content.Intent
 import android.os.Bundle
-import android.widget.CompoundButton
 import androidx.activity.enableEdgeToEdge
-import com.google.android.material.switchmaterial.SwitchMaterial
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableStateOf
+import fr.hnit.babyname.ui.theme.BabyNameTheme
 
 class SettingsActivity : AppCompatActivity() {
+    private val nextOnRating = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_settings)
-        setTitle(R.string.menu_settings)
+        supportActionBar?.hide()
+        nextOnRating.value = MainActivity.settings.nextOnRating
 
-        findViewById<SwitchMaterial>(R.id.nextOnRatingSwitch).apply {
-            isChecked = MainActivity.settings.nextOnRating
-            setOnCheckedChangeListener { _: CompoundButton?, isChecked: Boolean ->
-                MainActivity.settings.nextOnRating = isChecked
-                MainActivity.settings.save(applicationContext)
+        setContent {
+            BabyNameTheme {
+                SettingsScreen(
+                    nextOnRating = nextOnRating.value,
+                    onNextOnRatingChanged = { isChecked ->
+                        nextOnRating.value = isChecked
+                        MainActivity.settings.nextOnRating = isChecked
+                        MainActivity.settings.save(applicationContext)
+                    },
+                    onBack = { finish() },
+                    onDatabase = {
+                        startActivity(Intent(this, DatabaseActivity::class.java))
+                    }
+                )
             }
         }
     }
