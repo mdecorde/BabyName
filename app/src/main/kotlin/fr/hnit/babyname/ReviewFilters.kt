@@ -24,7 +24,13 @@ internal data class ReviewFilters(
             originsSelection = ArrayList(origins)
             originsSelectionLogic = originsLogic
         }
-        return { criteria.isNameValid(it) }
+        return {
+            if (it.origins.isEmpty()) {
+                gender == BabyNameProject.GenderSelection.ALL && origins.isEmpty()
+            } else {
+                criteria.isNameValid(it)
+            }
+        }
     }
 
     fun hasChanges(): Boolean = this != ReviewFilters()

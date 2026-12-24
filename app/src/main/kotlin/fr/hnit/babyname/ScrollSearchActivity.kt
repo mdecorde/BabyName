@@ -41,6 +41,8 @@ class ScrollSearchActivity : AppCompatActivity() {
     private var sortGeneration = 0
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
+    private var scrollTarget by mutableStateOf<Pair<Int, Int>?>(null)
+    private var scrollRequest = 0
     private lateinit var builder: AlertDialog.Builder
     private var speechPreview: NameSpeechPreview? = null
     private val editProject = registerForActivityResult(
@@ -112,6 +114,12 @@ class ScrollSearchActivity : AppCompatActivity() {
                     total = nexts.size,
                     sortRevision = sortRevision.intValue,
                     items = reviewItems,
+                    candidates = remember(revision) {
+                        nexts.map { it to MainActivity.database.getName(it).name }
+                    },
+                    scrollTarget = scrollTarget,
+                    onSelectCandidate = { id -> selectCandidate(id) },
+                    onAddCandidate = { name -> addCandidate(name) },
                     onBack = { finish() },
                     onFiltersChange = { updated ->
                         val needsSort = updated.pattern != filters.pattern || updated.sort != filters.sort
@@ -139,6 +147,33 @@ class ScrollSearchActivity : AppCompatActivity() {
 
     private fun refreshScreen() {
         screenRevision.intValue += 1
+    }
+
+    private fun addCandidate(name: String): Boolean {
+        return try {
+            val candidate = MainActivity.database.addCustomName(applicationContext, name)
+            if (candidate.id !in nexts && !removalState().restore(candidate.id)) nexts.add(candidate.id)
+            needSaving = true
+            refreshScreen()
+            selectCandidate(candidate.id)
+            sortNexts(resetPosition = false)
+            true
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.review_add_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
+            false
+        }
+    }
+
+    private fun selectCandidate(id: Int) {
+        if (!filters.matcher()(MainActivity.database.getName(id))) {
+            filters = filters.copy(
+                gender = BabyNameProject.GenderSelection.ALL,
+                includeNeutral = false,
+                origins = emptySet()
+            )
+            Toast.makeText(this, R.string.review_search_filters_cleared, Toast.LENGTH_LONG).show()
+        }
+        scrollTarget = id to ++scrollRequest
     }
 
     private fun getReviewListItems(ids: List<Int>): List<ReviewListItem> = ids.map { nameId ->

@@ -44,10 +44,10 @@ internal fun saveScrollReview(
 ) {
     val selectedIds = nexts.toHashSet()
     val oldCurrentId = project.nexts.getOrNull(project.nextsIndex)
-    val retained = project.nexts.filter { it in selectedIds }
-    val retainedSet = retained.toSet()
-    project.nexts = retained + nexts.filter { it !in retainedSet }
-    project.nextsIndex = oldCurrentId?.let(project.nexts::indexOf) ?: -1
+    val originalIds = project.nexts.toHashSet()
+    val retained = project.nexts.filter { it in selectedIds } + nexts.filter { it !in originalIds }
+    project.nexts = retained
+    project.nextsIndex = oldCurrentId?.let(retained::indexOf) ?: -1
     project.scores = HashMap(scores)
     project.removedNames = HashMap(removedNames)
     project.needSaving = true

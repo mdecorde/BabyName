@@ -178,6 +178,7 @@ class BabyNameProject() : Serializable {
     * - No frequency.
     */
     fun getShortOriginsString(context: Context, name: BabyName): String {
+        if (name.origins.isEmpty()) return ""
         fun showGender(gender: Gender): Boolean {
             return when (genderSelection) {
                 GenderSelection.ALL -> gender == Gender.MALE || gender == Gender.FEMALE || gender == Gender.UNISEX

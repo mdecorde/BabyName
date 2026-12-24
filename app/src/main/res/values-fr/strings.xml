@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="review_search_action">Chercher</string>
+    <string name="review_search_title">Chercher un prénom à évaluer</string>
+    <string name="review_search_label">Prénom</string>
+    <string name="review_search_no_matches">Aucun prénom trouvé dans cette liste.</string>
+    <string name="review_search_filters_cleared">Les filtres de genre et d’origine ont été effacés pour afficher ce prénom.</string>
+    <string name="review_add_name">Ajouter le prénom</string>
+    <string name="review_add_failed">Impossible d’ajouter le prénom : %1$s</string>
     <string name="restore_removed_names">Restaurer les prénoms retirés</string>
     <string name="no_removed_names">Aucun prénom retiré à restaurer.</string>
     <string name="review_empty_restore_hint">Il ne reste aucun prénom. Utilisez le menu pour restaurer des prénoms retirés.</string>
