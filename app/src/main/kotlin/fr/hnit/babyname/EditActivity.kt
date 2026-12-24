@@ -223,22 +223,13 @@ class EditActivity : AppCompatActivity() {
             }
         }
 
-        // keep previous nexts and scores (if this is not a new project)
-        if (keepCheckbox.isChecked) {
-            newNexts.addAll(existingNexts)
-            newNexts.addAll(existingScores.keys)
-
-            project.nexts = newNexts.distinct().shuffled()
-            project.scores = existingScores
-            project.nextsIndex = -1
-        } else {
-            project.nexts = newNexts.shuffled()
-            project.scores.clear()
-            project.nextsIndex = -1
-        }
-
-        project.nextsIndex = -1
-        project.needSaving = true
+        updateProjectCandidates(
+            project,
+            newNexts,
+            keepCheckbox.isChecked,
+            existingNexts,
+            existingScores
+        )
 
         return true
     }
