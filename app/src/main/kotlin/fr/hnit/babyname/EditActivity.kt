@@ -7,6 +7,7 @@ package fr.hnit.babyname
 
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import fr.hnit.babyname.ui.theme.BabyNameTheme
@@ -20,6 +21,7 @@ class EditActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         supportActionBar?.hide()
 
         val projectIndex = intent.getIntExtra(MainActivity.PROJECT_EXTRA, -1)
