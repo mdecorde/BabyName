@@ -42,6 +42,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private var speechPreview: NameSpeechPreview? = null
     private val editProject = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
@@ -121,6 +122,12 @@ class ScrollSearchActivity : AppCompatActivity() {
                         onRatingChangeListener(nameId, rating)
                     },
                     onDetails = { name, details -> showNameDetails(name, details) },
+                    onSpeak = { name ->
+                        val preview = speechPreview ?: createNameSpeechPreview(this).also {
+                            speechPreview = it
+                        }
+                        preview.preview(name)
+                    },
                     onRemove = { nameId -> removeName(nameId) },
                     onMenuAction = { action -> onReviewMenuAction(action) }
                 )
@@ -161,6 +168,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             return null
         }
         val removedEntry = removedNames[nameId]
+        speechPreview?.stop()
         needSaving = true
         refreshScreen()
         sortNexts(resetPosition = false)
@@ -370,6 +378,8 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     public override fun onStop() {
+        speechPreview?.close()
+        speechPreview = null
         if (needSaving && !handoff.editorOpen) {
             saveScrollReview(project, nexts, scores, removedNames)
             if (BabyNameProject.storeProject(project, this)) {

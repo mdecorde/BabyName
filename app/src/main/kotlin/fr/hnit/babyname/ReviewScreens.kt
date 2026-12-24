@@ -140,6 +140,7 @@ internal fun FlipReviewScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onRemove: () -> (() -> Unit),
+    onSpeak: (String) -> Unit,
     onSearchWiktionary: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
@@ -217,6 +218,7 @@ internal fun FlipReviewScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center
                             )
+                            SpeakNameButton(name = name, onSpeak = onSpeak)
                             if (origins.isNotBlank()) {
                                 Text(
                                     text = origins,
@@ -358,6 +360,7 @@ internal fun ListReviewScreen(
     onFiltersChange: (ReviewFilters) -> Unit,
     onRatingChange: (Int, Float) -> Unit,
     onDetails: (String, String) -> Unit,
+    onSpeak: (String) -> Unit,
     onRemove: (Int) -> (() -> Unit)?,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
@@ -510,6 +513,7 @@ internal fun ListReviewScreen(
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
+                                SpeakNameButton(name = item.name, onSpeak = onSpeak)
                                 if (item.origins.isNotBlank()) {
                                     Text(
                                         text = item.origins,
@@ -548,6 +552,17 @@ internal fun ListReviewScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeakNameButton(name: String, onSpeak: (String) -> Unit) {
+    val description = stringResource(R.string.speak_name_accessibility, name)
+    TextButton(
+        onClick = { onSpeak(name) },
+        modifier = Modifier.semantics { contentDescription = description }
+    ) {
+        Text(stringResource(R.string.speak_name))
     }
 }
 
