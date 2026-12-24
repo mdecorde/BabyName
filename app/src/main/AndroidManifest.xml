@@ -33,6 +33,9 @@
             android:name=".SettingsActivity"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name=".BackupActivity"
+            android:parentActivityName=".SettingsActivity" />
+        <activity
             android:name=".DatabaseActivity"
             android:parentActivityName=".MainActivity" />
         <activity
