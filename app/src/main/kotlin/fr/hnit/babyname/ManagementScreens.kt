@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -50,6 +52,7 @@ internal fun SettingsScreen(
     onDatabase: () -> Unit
 ) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.menu_settings)) },
@@ -62,54 +65,61 @@ internal fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = stringResource(R.string.settings_next_on_rating),
-                style = MaterialTheme.typography.titleLarge
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .toggleable(
-                        value = nextOnRating,
-                        role = Role.Switch,
-                        onValueChange = onNextOnRatingChanged
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = stringResource(R.string.settings_next_on_rating_summary),
+                        text = stringResource(R.string.settings_next_on_rating),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .toggleable(
+                                value = nextOnRating,
+                                role = Role.Switch,
+                                onValueChange = onNextOnRatingChanged
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_next_on_rating_summary),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (nextOnRating) R.string.enabled else R.string.disabled
+                                ),
+                                modifier = Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Switch(
+                            checked = nextOnRating,
+                            onCheckedChange = null
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                    Text(
+                        text = stringResource(R.string.settings_review_note),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        text = stringResource(
-                            if (nextOnRating) R.string.enabled else R.string.disabled
-                        ),
-                        modifier = Modifier.padding(top = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
-                Switch(
-                    checked = nextOnRating,
-                    onCheckedChange = null
-                )
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 24.dp))
-            Text(
-                text = stringResource(R.string.settings_review_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             OutlinedButton(
                 onClick = onDatabase,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(13.dp)
             ) {
                 Text(stringResource(R.string.menu_database))
             }
@@ -129,6 +139,7 @@ internal fun DatabaseScreen(
 ) {
     var showResetConfirmation by remember { mutableStateOf(false) }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.menu_database)) },
@@ -141,7 +152,7 @@ internal fun DatabaseScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
             Text(
                 text = stringResource(R.string.database_summary_title),
@@ -160,53 +171,62 @@ internal fun DatabaseScreen(
                         .padding(top = 20.dp)
                 )
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
-
-            Text(
-                text = stringResource(R.string.database_import_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            DatabaseAction(
-                title = stringResource(R.string.database_add_title),
-                description = stringResource(R.string.database_add_description),
-                buttonText = stringResource(R.string.button_add),
-                enabled = !busy,
-                onClick = onAdd
-            )
-            DatabaseAction(
-                title = stringResource(R.string.database_replace_title),
-                description = stringResource(R.string.database_replace_description),
-                buttonText = stringResource(R.string.button_replace),
-                enabled = !busy,
-                onClick = onReplace
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
-
-            Text(
-                text = stringResource(R.string.database_export_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            DatabaseAction(
-                title = stringResource(R.string.database_export_action),
-                description = stringResource(R.string.database_export_description),
-                buttonText = stringResource(R.string.button_export),
-                enabled = !busy,
-                onClick = onExport
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
-
-            Text(
-                text = stringResource(R.string.database_restore_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-            DatabaseAction(
-                title = stringResource(R.string.database_reset_action),
-                description = stringResource(R.string.database_reset_description),
-                buttonText = stringResource(R.string.button_reset),
-                enabled = !busy,
-                onClick = { showResetConfirmation = true },
-                destructive = true
-            )
+            Spacer(Modifier.height(16.dp))
+            AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.database_import_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    DatabaseAction(
+                        title = stringResource(R.string.database_add_title),
+                        description = stringResource(R.string.database_add_description),
+                        buttonText = stringResource(R.string.button_add),
+                        enabled = !busy,
+                        onClick = onAdd
+                    )
+                    DatabaseAction(
+                        title = stringResource(R.string.database_replace_title),
+                        description = stringResource(R.string.database_replace_description),
+                        buttonText = stringResource(R.string.button_replace),
+                        enabled = !busy,
+                        onClick = onReplace
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.database_export_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    DatabaseAction(
+                        title = stringResource(R.string.database_export_action),
+                        description = stringResource(R.string.database_export_description),
+                        buttonText = stringResource(R.string.button_export),
+                        enabled = !busy,
+                        onClick = onExport
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            AppSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.database_restore_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    DatabaseAction(
+                        title = stringResource(R.string.database_reset_action),
+                        description = stringResource(R.string.database_reset_description),
+                        buttonText = stringResource(R.string.button_reset),
+                        enabled = !busy,
+                        onClick = { showResetConfirmation = true },
+                        destructive = true
+                    )
+                }
+            }
         }
     }
 
@@ -260,11 +280,21 @@ private fun DatabaseAction(
             )
         }
         if (destructive) {
-            OutlinedButton(onClick = onClick, enabled = enabled) {
+            OutlinedButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(13.dp)
+            ) {
                 Text(buttonText, color = MaterialTheme.colorScheme.error)
             }
         } else {
-            Button(onClick = onClick, enabled = enabled) {
+            Button(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(13.dp)
+            ) {
                 Text(buttonText)
             }
         }
