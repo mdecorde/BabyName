@@ -126,6 +126,7 @@ internal fun FlipReviewScreen(
     name: String?,
     origins: String,
     details: String,
+    meaning: NameMeaningMatch?,
     position: Int,
     total: Int,
     revision: Int,
@@ -136,6 +137,7 @@ internal fun FlipReviewScreen(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onRemove: () -> (() -> Unit),
+    onSearchWiktionary: (String) -> Unit,
     onRatingChange: (Float) -> Unit,
     onMenuAction: (ReviewMenuAction) -> Unit
 ) {
@@ -229,6 +231,35 @@ internal fun FlipReviewScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
+                            }
+                            meaning?.let { match ->
+                                val meaningText = if (match.matchType == NameMeaningMatchType.VARIANT) {
+                                    stringResource(
+                                        R.string.review_name_meaning_variant,
+                                        match.sourceName.replaceFirstChar { it.titlecase() },
+                                        match.meaning
+                                    )
+                                } else {
+                                    stringResource(R.string.review_name_meaning, match.meaning)
+                                }
+                                Text(
+                                    text = meaningText,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            if (meaning == null) {
+                                TextButton(
+                                    onClick = { onSearchWiktionary(name) },
+                                    modifier = Modifier.padding(top = 8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.review_search_wiktionary),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     }
