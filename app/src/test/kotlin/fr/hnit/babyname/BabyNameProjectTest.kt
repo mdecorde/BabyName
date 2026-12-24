@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.ObjectStreamClass
+import java.util.Base64
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +60,31 @@ class BabyNameProjectTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun genderFiltersCanAddNeutralNamesWithoutChangingLegacyDefaults() {
+        val project = BabyNameProject()
+        project.genderSelection = BabyNameProject.GenderSelection.MALE
+
+        assertFalse(project.includeNeutralNames)
+        assertFalse(project.isNameValid(name("Alex", origin("France", Gender.UNISEX))))
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.MALE))))
+
+        project.includeNeutralNames = true
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.UNISEX))))
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.SOMEWHAT_FEMALE))))
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.SOMEWHAT_MALE))))
+        assertFalse(project.isNameValid(name("Alex", origin("France", Gender.FEMALE))))
+
+        project.genderSelection = BabyNameProject.GenderSelection.FEMALE
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.UNISEX))))
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.SOMEWHAT_MALE))))
+        assertFalse(project.isNameValid(name("Alex", origin("France", Gender.MALE))))
+
+        project.genderSelection = BabyNameProject.GenderSelection.NEUTRAL
+        assertTrue(project.isNameValid(name("Alex", origin("France", Gender.UNISEX))))
+        assertFalse(project.isNameValid(name("Alex", origin("France", Gender.MALE))))
     }
 
     @Test
@@ -134,8 +160,90 @@ class BabyNameProjectTest {
     }
 
     @Test
+    fun runTitleFallsBackToLocalizedFilterSummaryWhenMissingOrBlank() {
+        val fallback = {
+            BabyNameProject.formatRunTitle(
+                genderLabel = "Female",
+                originLabels = listOf("France", "Ireland"),
+                originsLogic = BabyNameProject.OriginsLogic.AND,
+                anyOriginLabel = "Any origin",
+                andLabel = "and",
+                orLabel = "or",
+                pattern = "A.*",
+                patternLabelFormat = "Pattern %s"
+            )
+        }
+
+        assertEquals(
+            "Female · France and Ireland · Pattern A.*",
+            BabyNameProject.resolveRunTitle(null, fallback)
+        )
+        assertEquals(
+            "Female · France and Ireland · Pattern A.*",
+            BabyNameProject.resolveRunTitle("  ", fallback)
+        )
+        assertEquals(
+            "French favorites",
+            BabyNameProject.resolveRunTitle(" French favorites ", fallback)
+        )
+        assertEquals(
+            "All genders · Any origin",
+            BabyNameProject.formatRunTitle(
+                genderLabel = "All genders",
+                originLabels = emptyList(),
+                originsLogic = BabyNameProject.OriginsLogic.OR,
+                anyOriginLabel = "Any origin",
+                andLabel = "and",
+                orLabel = "or",
+                pattern = ".*",
+                patternLabelFormat = "Pattern %s"
+            )
+        )
+        assertEquals(
+            "Female · France or Ireland",
+            BabyNameProject.formatRunTitle(
+                genderLabel = "Female",
+                originLabels = listOf("France", "Ireland"),
+                originsLogic = BabyNameProject.OriginsLogic.OR,
+                anyOriginLabel = "Any origin",
+                andLabel = "and",
+                orLabel = "or",
+                pattern = ".*",
+                patternLabelFormat = "Pattern %s"
+            )
+        )
+        assertEquals(
+            "Male + neutral names · Any origin",
+            BabyNameProject.formatRunTitle(
+                genderLabel = "Male",
+                originLabels = emptyList(),
+                originsLogic = BabyNameProject.OriginsLogic.OR,
+                anyOriginLabel = "Any origin",
+                andLabel = "and",
+                orLabel = "or",
+                pattern = ".*",
+                patternLabelFormat = "Pattern %s",
+                includeNeutralNames = true
+            )
+        )
+    }
+
+    @Test
+    fun clonedProjectKeepsItsFriendlyTitle() {
+        val project = BabyNameProject()
+        project.title = "French favorites"
+        project.includeNeutralNames = true
+
+        val cloned = project.cloneProject()
+        assertEquals(project.title, cloned.title)
+        assertTrue(cloned.includeNeutralNames)
+    }
+
+    @Test
     fun serializedProjectRoundTripPreservesSavedRunState() {
         val project = BabyNameProject()
+        project.title = "French favorites"
+        project.includeNeutralNames = true
         project.genderSelection = BabyNameProject.GenderSelection.FEMALE
         project.originsSelection.addAll(listOf("France", "Ireland"))
         project.originsSelectionLogic = BabyNameProject.OriginsLogic.AND
@@ -153,6 +261,8 @@ class BabyNameProjectTest {
         }
 
         assertEquals(project.iD, restored.iD)
+        assertEquals(project.title, restored.title)
+        assertTrue(restored.includeNeutralNames)
         assertEquals(project.genderSelection, restored.genderSelection)
         assertEquals(project.originsSelection, restored.originsSelection)
         assertEquals(project.originsSelectionLogic, restored.originsSelectionLogic)
@@ -160,6 +270,21 @@ class BabyNameProjectTest {
         assertEquals(project.scores, restored.scores)
         assertEquals(project.nexts, restored.nexts)
         assertEquals(project.nextsIndex, restored.nextsIndex)
+    }
+
+    @Test
+    fun legacySerializedProjectDefaultsNeutralAdditionToFalse() {
+        val encodedFixture = checkNotNull(javaClass.getResourceAsStream("/legacy-project.b64"))
+            .bufferedReader()
+            .use { it.readText().trim() }
+        val legacyBytes = Base64.getDecoder().decode(encodedFixture)
+        val restored = ObjectInputStream(ByteArrayInputStream(legacyBytes)).use {
+            it.readObject() as BabyNameProject
+        }
+
+        assertEquals("legacy-id", restored.iD)
+        assertEquals(BabyNameProject.GenderSelection.MALE, restored.genderSelection)
+        assertFalse(restored.includeNeutralNames)
     }
 
     @Test
