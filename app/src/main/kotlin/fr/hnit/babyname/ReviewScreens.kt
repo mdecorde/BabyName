@@ -82,6 +82,7 @@ internal enum class ReviewMenuAction {
     SHUFFLE,
     DROP_UNRATED,
     DROP_WORST,
+    RESTORE_REMOVED,
     JUMP_START,
     JUMP_END,
     ABORT,
@@ -95,6 +96,7 @@ internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = w
         ReviewMenuAction.SHUFFLE,
         ReviewMenuAction.DROP_UNRATED,
         ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.RESTORE_REMOVED,
         ReviewMenuAction.JUMP_START,
         ReviewMenuAction.JUMP_END,
         ReviewMenuAction.ABORT,
@@ -105,6 +107,7 @@ internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = w
     NameReviewMode.SCROLL -> listOf(
         ReviewMenuAction.DROP_UNRATED,
         ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.RESTORE_REMOVED,
         ReviewMenuAction.ABORT,
         ReviewMenuAction.EDIT_FILTERS,
         ReviewMenuAction.SETTINGS,
@@ -218,7 +221,7 @@ internal fun FlipReviewScreen(
                     ) {
                         if (name == null) {
                             Text(
-                                text = stringResource(R.string.message_no_name_to_review),
+                                text = stringResource(R.string.review_empty_restore_hint),
                                 style = MaterialTheme.typography.titleLarge,
                                 textAlign = TextAlign.Center
                             )
@@ -425,6 +428,13 @@ internal fun ListReviewScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (total == 0) {
+                Text(
+                    text = stringResource(R.string.review_empty_restore_hint),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
             if (filters.pattern.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.review_pattern_count, matchCount, items.size),
@@ -433,7 +443,7 @@ internal fun ListReviewScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (items.isEmpty()) {
+            if (items.isEmpty() && total > 0) {
                 Text(
                     text = stringResource(R.string.review_no_filter_results),
                     modifier = Modifier.padding(vertical = 16.dp),
@@ -895,6 +905,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.SHUFFLE -> stringResource(R.string.menu_shuffle)
     ReviewMenuAction.DROP_UNRATED -> stringResource(R.string.menu_drop_unrated)
     ReviewMenuAction.DROP_WORST -> stringResource(R.string.menu_drop_worst_20pc)
+    ReviewMenuAction.RESTORE_REMOVED -> stringResource(R.string.restore_removed_names)
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)

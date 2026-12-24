@@ -32,6 +32,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
+    private var removedNames = HashMap<Int, RemovedName>()
     private var needSaving = false
     private var handoff = ReviewEditHandoff()
     private var filters by mutableStateOf(ReviewFilters())
@@ -67,7 +68,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
         handoff = ReviewEditHandoff(savedInstanceState?.getBoolean("editorOpen") ?: false)
 
-        if (project.nexts.isEmpty()) {
+        if (project.nexts.isEmpty() && project.removedNames.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
             finish()
             return
@@ -75,6 +76,7 @@ class ScrollSearchActivity : AppCompatActivity() {
 
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
         needSaving = project.needSaving
         if (savedInstanceState != null) {
             filters = ReviewFilters(
@@ -150,7 +152,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private fun addCandidate(name: String): Boolean {
         return try {
             val candidate = MainActivity.database.addCustomName(applicationContext, name)
-            if (candidate.id !in nexts) nexts.add(candidate.id)
+            if (candidate.id !in nexts && !removalState().restore(candidate.id)) nexts.add(candidate.id)
             needSaving = true
             refreshScreen()
             selectCandidate(candidate.id)
@@ -197,27 +199,34 @@ class ScrollSearchActivity : AppCompatActivity() {
 
     private fun removeName(nameId: Int): (() -> Unit)? {
         val generation = handoff.generation
-        val position = nexts.indexOf(nameId)
-        if (position == -1) {
+        if (!removalState().remove(nameId)) {
             return null
         }
-
+        val removedEntry = removedNames[nameId]
         speechPreview?.stop()
-        val removedId = nexts.removeAt(position)
-        val scoreBackup = scores.remove(removedId)
         needSaving = true
         refreshScreen()
         sortNexts(resetPosition = false)
 
         return undo@{
             if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
-            nexts.add(position.coerceAtMost(nexts.size), removedId)
-            needSaving = true
-            if (scoreBackup != null) {
-                scores[removedId] = scoreBackup
+            if (removedNames[nameId] === removedEntry && removalState().restore(nameId)) {
+                needSaving = true
+                refreshScreen()
+                sortNexts(resetPosition = false)
             }
-            refreshScreen()
-            sortNexts(resetPosition = false)
+        }
+    }
+
+    private fun removalState() = ReviewRemovalState(nexts, scores, removedNames)
+
+    private fun showRemovedNames() {
+        showRestoreNamesDialog(this, removedNames.keys) { id ->
+            if (removalState().restore(id)) {
+                needSaving = true
+                sortNexts()
+                refreshScreen()
+            }
         }
     }
 
@@ -229,7 +238,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         )
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             if (amountToRemove > 0) {
-                nexts.removeAll { !scores.containsKey(it) }
+                removalState().removeAll(nexts.filter { !scores.containsKey(it) }.toSet())
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
@@ -254,8 +263,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                     (2 * ((scores[i2] ?: 0F) - (scores[i1] ?: 0F))).toInt()
                 }
                 val dropSet = HashSet(nextCopy.takeLast(amountToRemove))
-                dropSet.forEach(scores::remove)
-                nexts.removeAll(dropSet::contains)
+                removalState().removeAll(dropSet)
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
@@ -353,6 +361,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         when (action) {
             ReviewMenuAction.DROP_UNRATED -> dropUnratedDialog()
             ReviewMenuAction.DROP_WORST -> drop20PCDialog()
+            ReviewMenuAction.RESTORE_REMOVED -> showRemovedNames()
             ReviewMenuAction.ABORT -> {
                 needSaving = false
                 finish()
@@ -374,7 +383,11 @@ class ScrollSearchActivity : AppCompatActivity() {
             return
         }
         if (needSaving) {
-            saveScrollReview(project, nexts, scores)
+            saveScrollReview(project, nexts, scores, removedNames)
+            if (!BabyNameProject.storeProject(project, this)) {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+                return
+            }
             MainActivity.instance?.updateView()
             needSaving = false
         }
@@ -388,8 +401,9 @@ class ScrollSearchActivity : AppCompatActivity() {
     private fun reloadReview() {
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
         needSaving = false
-        if (nexts.isEmpty()) {
+        if (nexts.isEmpty() && removedNames.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
             finish()
             return
@@ -402,7 +416,12 @@ class ScrollSearchActivity : AppCompatActivity() {
         speechPreview?.close()
         speechPreview = null
         if (needSaving && !handoff.editorOpen) {
-            saveScrollReview(project, nexts, scores)
+            saveScrollReview(project, nexts, scores, removedNames)
+            if (BabyNameProject.storeProject(project, this)) {
+                needSaving = false
+            } else {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+            }
             MainActivity.instance?.updateView()
         }
         super.onStop()

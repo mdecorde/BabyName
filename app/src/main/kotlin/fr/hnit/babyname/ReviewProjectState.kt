@@ -26,10 +26,12 @@ internal fun saveFlipReview(
     project: BabyNameProject,
     nexts: List<Int>,
     scores: Map<Int, Float>,
-    nextsIndex: Int
+    nextsIndex: Int,
+    removedNames: Map<Int, RemovedName> = project.removedNames
 ) {
     project.nexts = nexts.toList()
     project.scores = HashMap(scores)
+    project.removedNames = HashMap(removedNames)
     project.nextsIndex = nextsIndex
     project.needSaving = true
 }
@@ -37,7 +39,8 @@ internal fun saveFlipReview(
 internal fun saveScrollReview(
     project: BabyNameProject,
     nexts: List<Int>,
-    scores: Map<Int, Float>
+    scores: Map<Int, Float>,
+    removedNames: Map<Int, RemovedName> = project.removedNames
 ) {
     val selectedIds = nexts.toHashSet()
     val oldCurrentId = project.nexts.getOrNull(project.nextsIndex)
@@ -46,5 +49,6 @@ internal fun saveScrollReview(
     project.nexts = retained
     project.nextsIndex = oldCurrentId?.let(retained::indexOf) ?: -1
     project.scores = HashMap(scores)
+    project.removedNames = HashMap(removedNames)
     project.needSaving = true
 }

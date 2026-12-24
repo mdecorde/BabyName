@@ -28,6 +28,7 @@ open class FlipSearchActivity : AppCompatActivity() {
 
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
+    private var removedNames = HashMap<Int, RemovedName>()
     private var nextsIndex = -1
     private var needSaving = false
     private var handoff = ReviewEditHandoff()
@@ -59,6 +60,7 @@ open class FlipSearchActivity : AppCompatActivity() {
 
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
         nextsIndex = project.nextsIndex
         needSaving = project.needSaving
 
@@ -67,7 +69,7 @@ open class FlipSearchActivity : AppCompatActivity() {
         }
 
         currentBabyName = getCurrentName()
-        if (currentBabyName == null) {
+        if (currentBabyName == null && removedNames.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
             finish()
             return
@@ -126,7 +128,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     private fun addCandidate(name: String): Boolean {
         return try {
             val candidate = MainActivity.database.addCustomName(applicationContext, name)
-            if (candidate.id !in nexts) nexts.add(candidate.id)
+            if (candidate.id !in nexts && !removalState().restore(candidate.id)) nexts.add(candidate.id)
             nextsIndex = nexts.indexOf(candidate.id)
             needSaving = true
             updateName()
@@ -150,12 +152,7 @@ open class FlipSearchActivity : AppCompatActivity() {
         speechPreview?.stop()
         currentBabyName = getCurrentName()
 
-        if (currentBabyName == null && nexts.isEmpty()) {
-            Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
-            finish()
-        } else {
-            refreshScreen()
-        }
+        refreshScreen()
     }
 
     private fun nextName() {
@@ -165,23 +162,34 @@ open class FlipSearchActivity : AppCompatActivity() {
 
     private fun removeName(): () -> Unit {
         val generation = handoff.generation
-        val nameId = nexts.removeAt(nextsIndex)
-        val scoreBackup = scores.remove(nameId)
-        val nextsIndexBackup = nextsIndex
+        val nameId = nexts[nextsIndex]
+        removalState().remove(nameId)
+        val removedEntry = removedNames[nameId]
         nextsIndex = nextsIndex.coerceAtMost(nexts.size - 1)
         needSaving = true
         updateName()
 
         return undo@{
             if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
-            nexts.add(nextsIndexBackup, nameId)
-            nextsIndex = nextsIndexBackup
-            needSaving = true
-            if (scoreBackup != null) {
-                scores[nameId] = scoreBackup
+            if (removedNames[nameId] === removedEntry && removalState().restore(nameId)) {
+                nextsIndex = nexts.indexOf(nameId)
+                needSaving = true
+                currentBabyName = getCurrentName()
+                refreshScreen()
             }
-            currentBabyName = getCurrentName()
-            refreshScreen()
+        }
+    }
+
+    private fun removalState() = ReviewRemovalState(nexts, scores, removedNames)
+
+    private fun showRemovedNames() {
+        showRestoreNamesDialog(this, removedNames.keys) { id ->
+            val currentId = getCurrentName()?.id
+            if (removalState().restore(id)) {
+                nextsIndex = nexts.indexOf(currentId ?: id)
+                needSaving = true
+                updateName()
+            }
         }
     }
 
@@ -252,7 +260,7 @@ open class FlipSearchActivity : AppCompatActivity() {
         )
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             if (amountToRemove > 0) {
-                nexts.removeAll { !scores.containsKey(it) }
+                removalState().removeAll(nexts.filter { !scores.containsKey(it) }.toSet())
                 nextsIndex = -1
                 needSaving = true
                 nextName()
@@ -280,8 +288,7 @@ open class FlipSearchActivity : AppCompatActivity() {
                     (2 * ((scores[i2] ?: 0F) - (scores[i1] ?: 0F))).toInt()
                 }
                 val dropSet = HashSet(nextCopy.takeLast(amountToRemove))
-                dropSet.forEach(scores::remove)
-                nexts.removeAll(dropSet::contains)
+                removalState().removeAll(dropSet)
                 nextsIndex = -1
                 needSaving = true
                 nextName()
@@ -314,6 +321,7 @@ open class FlipSearchActivity : AppCompatActivity() {
             }
             ReviewMenuAction.DROP_UNRATED -> dropUnratedDialog()
             ReviewMenuAction.DROP_WORST -> drop20PCDialog()
+            ReviewMenuAction.RESTORE_REMOVED -> showRemovedNames()
             ReviewMenuAction.JUMP_START -> jumpToStart()
             ReviewMenuAction.JUMP_END -> jumpToEnd()
             ReviewMenuAction.ABORT -> {
@@ -336,7 +344,11 @@ open class FlipSearchActivity : AppCompatActivity() {
             return
         }
         if (needSaving) {
-            saveFlipReview(project, nexts, scores, nextsIndex)
+            saveFlipReview(project, nexts, scores, nextsIndex, removedNames)
+            if (!BabyNameProject.storeProject(project, this)) {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+                return
+            }
             MainActivity.instance?.updateView()
             needSaving = false
         }
@@ -350,6 +362,7 @@ open class FlipSearchActivity : AppCompatActivity() {
     private fun reloadReview() {
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
         nextsIndex = project.nextsIndex
         if ((nextsIndex < 0 || nextsIndex >= nexts.size) && nexts.isNotEmpty()) {
             nextsIndex = 0
@@ -367,7 +380,12 @@ open class FlipSearchActivity : AppCompatActivity() {
         speechPreview?.close()
         speechPreview = null
         if (needSaving && !handoff.editorOpen) {
-            saveFlipReview(project, nexts, scores, nextsIndex)
+            saveFlipReview(project, nexts, scores, nextsIndex, removedNames)
+            if (BabyNameProject.storeProject(project, this)) {
+                needSaving = false
+            } else {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+            }
             MainActivity.instance?.updateView()
         }
         super.onStop()

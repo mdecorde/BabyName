@@ -95,6 +95,10 @@
     <string name="run_name_required">Enter a name for this run.</string>
     <string name="save_changes">Save changes</string>
     <string name="cancel">Cancel</string>
+    <string name="restore_removed_names">Restore removed names</string>
+    <string name="no_removed_names">There are no removed names to restore.</string>
+    <string name="review_empty_restore_hint">No names remain. Use the menu to restore removed names.</string>
+    <string name="review_save_failed">Could not save review changes.</string>
     <string name="origins_logic_description">Choose whether a name must match any or every selected origin.</string>
     <string name="include_neutral_names">Also include neutral names</string>
     <string name="include_neutral_names_description">Include unisex and somewhat male/female names along with this gender.</string>

@@ -16,6 +16,7 @@ class ReviewEditHandoffTest {
     fun bothReviewMenusOfferEditing() {
         for (mode in NameReviewMode.entries) {
             assertTrue(reviewMenuActions(mode).contains(ReviewMenuAction.EDIT_FILTERS))
+            assertTrue(reviewMenuActions(mode).contains(ReviewMenuAction.RESTORE_REMOVED))
         }
     }
 
@@ -97,5 +98,31 @@ class ReviewEditHandoffTest {
         assertEquals(listOf(1), project.nexts)
         assertEquals(mapOf(1 to 3f), project.scores)
         assertEquals(0, project.nextsIndex)
+    }
+
+    @Test
+    fun restoredNamesAndHistorySurviveReviewAndEditorHandoffs() {
+        val project = BabyNameProject()
+        project.nexts = listOf(1, 2)
+        project.nextsIndex = 0
+        val removed = hashMapOf(3 to RemovedName(4f, 1))
+        saveScrollReview(project, listOf(2, 1, 4), mapOf(4 to 3f), removed)
+        removed.clear()
+        assertEquals(listOf(1, 2, 4), project.nexts)
+        assertEquals(mapOf(3 to RemovedName(4f, 1)), project.removedNames)
+
+        val edited = project.cloneProject()
+        updateProjectCandidates(edited, listOf(3), true, project.nexts, project.scores)
+        applyEditedProject(project, edited)
+        assertTrue(project.removedNames.isEmpty())
+        assertEquals(4f, project.scores[3])
+        assertTrue(3 in project.nexts)
+
+        val rebuilt = project.cloneProject()
+        rebuilt.removedNames[8] = RemovedName(null, 0)
+        updateProjectCandidates(rebuilt, listOf(5), false, project.nexts, project.scores)
+        applyEditedProject(project, rebuilt)
+        assertTrue(project.removedNames.isEmpty())
+        assertEquals(listOf(5), project.nexts)
     }
 }

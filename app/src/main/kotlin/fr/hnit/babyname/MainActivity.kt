@@ -144,7 +144,7 @@ class MainActivity : UpdateViewListener, AppCompatActivity() {
         builder.setMessage(R.string.reset_question_content)
 
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
-            project.scores.clear()
+            project.resetScores()
             project.needSaving = true
             updateView()
             if (!BabyNameProject.storeProject(project, this@MainActivity)) {

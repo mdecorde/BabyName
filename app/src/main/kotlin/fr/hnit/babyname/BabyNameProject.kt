@@ -33,6 +33,12 @@ class BabyNameProject() : Serializable {
     var nexts = listOf<Int>()
     // Index into nexts, may be -1 .. (nexts.size - 1)
     var nextsIndex = -1
+    // Missing reference fields deserialize as null in projects saved before this field existed.
+    private var removedNamesData: HashMap<Int, RemovedName>? = HashMap()
+
+    internal var removedNames: HashMap<Int, RemovedName>
+        get() = removedNamesData ?: HashMap<Int, RemovedName>().also { removedNamesData = it }
+        set(value) { removedNamesData = value }
 
     fun getDisplayTitle(context: Context): String {
         return resolveRunTitle(title) {
@@ -71,7 +77,15 @@ class BabyNameProject() : Serializable {
         project.scores = HashMap(scores)
         project.nexts = nexts.toMutableList()
         project.nextsIndex = nextsIndex
+        project.removedNames = HashMap(removedNames)
         return project
+    }
+
+    fun resetScores() {
+        scores.clear()
+        for ((id, entry) in removedNames.toMap()) {
+            removedNames[id] = entry.copy(score = null)
+        }
     }
 
     fun getBest(): BabyName? {
@@ -129,6 +143,16 @@ class BabyNameProject() : Serializable {
             }
         }
         scores = newScores
+
+        val newRemovedNames = HashMap<Int, RemovedName>()
+        for ((id, removedName) in removedNames) {
+            val newId = changeMap[id] ?: id
+            if (newId >= 0 && newId !in nexts) {
+                newRemovedNames[newId] = removedName
+            }
+            if (newId != id || newId in nexts) needSaving = true
+        }
+        removedNames = newRemovedNames
     }
 
     fun getLongOriginsString(context: Context, name: BabyName): String {
