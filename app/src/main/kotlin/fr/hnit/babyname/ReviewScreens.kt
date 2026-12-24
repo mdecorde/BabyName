@@ -70,6 +70,7 @@ internal enum class ReviewMenuAction {
     SHUFFLE,
     DROP_UNRATED,
     DROP_WORST,
+    RESTORE_REMOVED,
     JUMP_START,
     JUMP_END,
     ABORT,
@@ -113,6 +114,7 @@ internal fun FlipReviewScreen(
             ReviewMenuAction.SHUFFLE,
             ReviewMenuAction.DROP_UNRATED,
             ReviewMenuAction.DROP_WORST,
+            ReviewMenuAction.RESTORE_REMOVED,
             ReviewMenuAction.JUMP_START,
             ReviewMenuAction.JUMP_END,
             ReviewMenuAction.ABORT,
@@ -177,7 +179,7 @@ internal fun FlipReviewScreen(
                     ) {
                         if (name == null) {
                             Text(
-                                text = stringResource(R.string.message_no_name_to_review),
+                                text = stringResource(R.string.review_empty_restore_hint),
                                 style = MaterialTheme.typography.titleLarge,
                                 textAlign = TextAlign.Center
                             )
@@ -309,6 +311,7 @@ internal fun ListReviewScreen(
         menuActions = listOf(
             ReviewMenuAction.DROP_UNRATED,
             ReviewMenuAction.DROP_WORST,
+            ReviewMenuAction.RESTORE_REMOVED,
             ReviewMenuAction.ABORT,
             ReviewMenuAction.SETTINGS,
             ReviewMenuAction.TOP_NAMES
@@ -354,6 +357,13 @@ internal fun ListReviewScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (total == 0) {
+                Text(
+                    text = stringResource(R.string.review_empty_restore_hint),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
@@ -575,6 +585,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.SHUFFLE -> stringResource(R.string.menu_shuffle)
     ReviewMenuAction.DROP_UNRATED -> stringResource(R.string.menu_drop_unrated)
     ReviewMenuAction.DROP_WORST -> stringResource(R.string.menu_drop_worst_20pc)
+    ReviewMenuAction.RESTORE_REMOVED -> stringResource(R.string.restore_removed_names)
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)

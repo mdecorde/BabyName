@@ -123,6 +123,8 @@ class BabyNameProjectTest {
     fun updatingCandidatesKeepsPriorNamesAndRatingsWhenRequested() {
         val project = BabyNameProject()
         project.nextsIndex = 2
+        project.removedNames[1] = RemovedName(4.5f, 0)
+        project.removedNames[8] = RemovedName(null, 1)
         val previousScores = hashMapOf(4 to 3.5f, 5 to 2.0f)
 
         updateProjectCandidates(
@@ -134,7 +136,8 @@ class BabyNameProjectTest {
         )
 
         assertEquals(setOf(1, 2, 3, 4, 5), project.nexts.toSet())
-        assertEquals(previousScores, project.scores)
+        assertEquals(previousScores + (1 to 4.5f), project.scores)
+        assertEquals(setOf(8), project.removedNames.keys)
         assertEquals(-1, project.nextsIndex)
         assertTrue(project.needSaving)
     }
@@ -144,6 +147,7 @@ class BabyNameProjectTest {
         val project = BabyNameProject()
         project.nextsIndex = 2
         project.scores[9] = 4.0f
+        project.removedNames[7] = RemovedName(3f, 0)
 
         updateProjectCandidates(
             project,
@@ -155,6 +159,7 @@ class BabyNameProjectTest {
 
         assertEquals(setOf(1, 2), project.nexts.toSet())
         assertTrue(project.scores.isEmpty())
+        assertTrue(project.removedNames.isEmpty())
         assertEquals(-1, project.nextsIndex)
         assertTrue(project.needSaving)
     }
@@ -261,6 +266,8 @@ class BabyNameProjectTest {
         project.scores[2] = 4.5f
         project.nexts = listOf(2, 4, 6)
         project.nextsIndex = 1
+        project.removedNames[8] = RemovedName(3.5f, 2)
+        project.removedNames[9] = RemovedName(null, 0)
 
         val bytes = ByteArrayOutputStream().use { output ->
             ObjectOutputStream(output).use { it.writeObject(project) }
@@ -280,6 +287,7 @@ class BabyNameProjectTest {
         assertEquals(project.scores, restored.scores)
         assertEquals(project.nexts, restored.nexts)
         assertEquals(project.nextsIndex, restored.nextsIndex)
+        assertEquals(project.removedNames, restored.removedNames)
     }
 
     @Test
@@ -295,6 +303,101 @@ class BabyNameProjectTest {
         assertEquals("legacy-id", restored.iD)
         assertEquals(BabyNameProject.GenderSelection.MALE, restored.genderSelection)
         assertFalse(restored.includeNeutralNames)
+        assertTrue(restored.removedNames.isEmpty())
+        restored.removedNames[1] = RemovedName(2f, 0)
+        assertEquals(2f, restored.removedNames[1]?.score)
+    }
+
+    @Test
+    fun removingAndRestoringNamesPreservesRatingsAndAvoidsDuplicates() {
+        val active = mutableListOf(1, 2, 3)
+        val scores = hashMapOf(2 to 4.5f)
+        val removed = hashMapOf<Int, RemovedName>()
+        val state = ReviewRemovalState(active, scores, removed)
+
+        assertTrue(state.remove(2))
+        assertTrue(state.remove(3))
+        assertFalse(state.remove(2))
+        assertEquals(listOf(1), active)
+        assertTrue(scores.isEmpty())
+        assertEquals(RemovedName(4.5f, 1), removed[2])
+        assertTrue(state.restore(2))
+        assertFalse(state.restore(2))
+        assertTrue(state.restore(3))
+        assertEquals(listOf(1, 3, 2), active)
+        assertEquals(mapOf(2 to 4.5f), scores)
+        assertTrue(removed.isEmpty())
+    }
+
+    @Test
+    fun restoringAlreadyActiveNameDoesNotDuplicateOrOverwriteScore() {
+        val active = mutableListOf(2)
+        val scores = hashMapOf(2 to 1f)
+        val removed = hashMapOf(2 to RemovedName(5f, 0))
+        assertFalse(ReviewRemovalState(active, scores, removed).restore(2))
+        assertEquals(listOf(2), active)
+        assertEquals(1f, scores[2])
+    }
+
+    @Test
+    fun bulkRemovalRetainsEachRatingAndOriginalPosition() {
+        val active = mutableListOf(1, 2, 3, 4)
+        val scores = hashMapOf(2 to 4f, 4 to 1f)
+        val removed = hashMapOf<Int, RemovedName>()
+        val state = ReviewRemovalState(active, scores, removed)
+        state.removeAll(setOf(2, 3, 4))
+
+        assertEquals(listOf(1), active)
+        assertEquals(RemovedName(4f, 1), removed[2])
+        assertEquals(RemovedName(null, 2), removed[3])
+        assertEquals(RemovedName(1f, 3), removed[4])
+        assertTrue(state.restore(2))
+        assertTrue(state.restore(3))
+        assertTrue(state.restore(4))
+        assertEquals(listOf(1, 2, 3, 4), active)
+        assertEquals(mapOf(2 to 4f, 4 to 1f), scores)
+    }
+
+    @Test
+    fun lastRemovedNameCanBeRestoredAfterSerialization() {
+        val project = BabyNameProject()
+        val active = mutableListOf(4)
+        val scores = hashMapOf(4 to 3.5f)
+        val state = ReviewRemovalState(active, scores, project.removedNames)
+        assertTrue(state.remove(4))
+        project.nexts = active.toList()
+        project.scores = scores
+
+        val bytes = ByteArrayOutputStream().use { output ->
+            ObjectOutputStream(output).use { it.writeObject(project) }
+            output.toByteArray()
+        }
+        val loaded = ObjectInputStream(ByteArrayInputStream(bytes)).use {
+            it.readObject() as BabyNameProject
+        }
+        val restoredActive = loaded.nexts.toMutableList()
+        assertTrue(ReviewRemovalState(restoredActive, loaded.scores, loaded.removedNames).restore(4))
+        assertEquals(listOf(4), restoredActive)
+        assertEquals(3.5f, loaded.scores[4])
+        assertTrue(loaded.removedNames.isEmpty())
+    }
+
+    @Test
+    fun cloneRemapAndResetPreserveRestoreStateCorrectly() {
+        val project = BabyNameProject()
+        project.nexts = listOf(1)
+        project.scores[1] = 2f
+        project.removedNames[2] = RemovedName(4f, 1)
+        project.removedNames[3] = RemovedName(null, 0)
+        val clone = project.cloneProject()
+        clone.removedNames.remove(2)
+        assertTrue(project.removedNames.containsKey(2))
+
+        project.updateIDs(hashMapOf(1 to 10, 2 to 20, 3 to -1))
+        assertEquals(mapOf(20 to RemovedName(4f, 1)), project.removedNames)
+        project.resetScores()
+        assertTrue(project.scores.isEmpty())
+        assertEquals(RemovedName(null, 1), project.removedNames[20])
     }
 
     @Test

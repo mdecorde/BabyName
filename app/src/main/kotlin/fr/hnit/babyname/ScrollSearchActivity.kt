@@ -31,6 +31,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
+    private var removedNames = HashMap<Int, RemovedName>()
     private var needSaving = false
     private var sortPattern = ArrayList<String>()
     private var sortText by mutableStateOf("")
@@ -53,7 +54,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             return
         }
 
-        if (project.nexts.isEmpty()) {
+        if (project.nexts.isEmpty() && project.removedNames.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
             finish()
             return
@@ -61,6 +62,7 @@ class ScrollSearchActivity : AppCompatActivity() {
 
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
+        removedNames = HashMap(project.removedNames)
         needSaving = project.needSaving
 
         setContent {
@@ -121,24 +123,30 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun removeName(nameId: Int): (() -> Unit)? {
-        val position = nexts.indexOf(nameId)
-        if (position == -1) {
+        if (!removalState().remove(nameId)) {
             return null
         }
-
-        val removedId = nexts.removeAt(position)
-        val scoreBackup = scores.remove(removedId)
-        val needSavingBackup = needSaving
+        val removedEntry = removedNames[nameId]
         needSaving = true
         refreshScreen()
 
         return {
-            nexts.add(position, removedId)
-            needSaving = needSavingBackup
-            if (scoreBackup != null) {
-                scores[removedId] = scoreBackup
+            if (removedNames[nameId] === removedEntry && removalState().restore(nameId)) {
+                needSaving = true
+                refreshScreen()
             }
-            refreshScreen()
+        }
+    }
+
+    private fun removalState() = ReviewRemovalState(nexts, scores, removedNames)
+
+    private fun showRemovedNames() {
+        showRestoreNamesDialog(this, removedNames.keys) { id ->
+            if (removalState().restore(id)) {
+                needSaving = true
+                sortNexts()
+                refreshScreen()
+            }
         }
     }
 
@@ -150,7 +158,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         )
         builder.setPositiveButton(R.string.yes) { dialog, _ ->
             if (amountToRemove > 0) {
-                nexts.removeAll { !scores.containsKey(it) }
+                removalState().removeAll(nexts.filter { !scores.containsKey(it) }.toSet())
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
@@ -174,8 +182,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                     (2 * ((scores[i2] ?: 0F) - (scores[i1] ?: 0F))).toInt()
                 }
                 val dropSet = HashSet(nextCopy.takeLast(amountToRemove))
-                dropSet.forEach(scores::remove)
-                nexts.removeAll(dropSet::contains)
+                removalState().removeAll(dropSet)
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
@@ -253,6 +260,7 @@ class ScrollSearchActivity : AppCompatActivity() {
         when (action) {
             ReviewMenuAction.DROP_UNRATED -> dropUnratedDialog()
             ReviewMenuAction.DROP_WORST -> drop20PCDialog()
+            ReviewMenuAction.RESTORE_REMOVED -> showRemovedNames()
             ReviewMenuAction.ABORT -> {
                 needSaving = false
                 finish()
@@ -268,7 +276,9 @@ class ScrollSearchActivity : AppCompatActivity() {
     public override fun onStop() {
         if (needSaving) {
             val newNextsSet = HashSet(nexts)
-            val newNexts = project.nexts.filter { newNextsSet.contains(it) }
+            val retainedNexts = project.nexts.filter { newNextsSet.contains(it) }
+            val retainedSet = retainedNexts.toSet()
+            val newNexts = retainedNexts + nexts.filter { it !in retainedSet }
 
             if (project.nextsIndex >= 0 && project.nextsIndex < project.nexts.size) {
                 val oldNextId = project.nexts[project.nextsIndex]
@@ -278,8 +288,14 @@ class ScrollSearchActivity : AppCompatActivity() {
             }
 
             project.nexts = newNexts
-            project.scores = scores
+            project.scores = HashMap(scores)
+            project.removedNames = HashMap(removedNames)
             project.needSaving = needSaving
+            if (BabyNameProject.storeProject(project, this)) {
+                needSaving = false
+            } else {
+                Toast.makeText(this, R.string.review_save_failed, Toast.LENGTH_LONG).show()
+            }
             MainActivity.instance?.updateView()
         }
         super.onStop()

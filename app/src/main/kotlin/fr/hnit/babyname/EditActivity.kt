@@ -82,6 +82,13 @@ class EditActivity : AppCompatActivity() {
                 }
             }
         }
+        if (matchingNames.isEmpty() &&
+            (!form.keepExistingNames || (existingNexts.isEmpty() && existingScores.isEmpty()))
+        ) {
+            Toast.makeText(this, R.string.too_much_constraint, Toast.LENGTH_SHORT).show()
+            return
+        }
+
         updateProjectCandidates(
             project = project,
             matchingNameIds = matchingNames,
@@ -89,11 +96,6 @@ class EditActivity : AppCompatActivity() {
             existingNexts = existingNexts,
             existingScores = existingScores
         )
-
-        if (project.nexts.isEmpty()) {
-            Toast.makeText(this, R.string.too_much_constraint, Toast.LENGTH_SHORT).show()
-            return
-        }
 
         if (MainActivity.projects.indexOf(project) == -1) {
             MainActivity.projects.add(project)
