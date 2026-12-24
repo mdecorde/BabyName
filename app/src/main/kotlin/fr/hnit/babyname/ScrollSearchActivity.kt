@@ -27,6 +27,12 @@ internal fun sortReviewSnapshot(
     comparator: (Int, Int) -> Int
 ): List<Int> = ids.sortedWith(comparator)
 
+internal fun mergeReviewCandidates(original: List<Int>, current: List<Int>): List<Int> {
+    val currentSet = current.toHashSet()
+    val originalSet = original.toHashSet()
+    return original.filter { it in currentSet } + current.filter { it !in originalSet }
+}
+
 class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var nexts = ArrayList<Int>()
@@ -36,6 +42,8 @@ class ScrollSearchActivity : AppCompatActivity() {
     private var sortText by mutableStateOf("")
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
+    private var scrollTarget by mutableStateOf<Pair<Int, Int>?>(null)
+    private var scrollRequest = 0
     private lateinit var builder: AlertDialog.Builder
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +83,9 @@ class ScrollSearchActivity : AppCompatActivity() {
                     total = nexts.size,
                     sortRevision = sortRevision.intValue,
                     items = reviewItems,
+                    scrollTarget = scrollTarget,
+                    onSelectCandidate = { id -> scrollTarget = id to ++scrollRequest },
+                    onAddCandidate = { name -> addCandidate(name) },
                     onBack = { finish() },
                     onSearchTextChange = { text ->
                         sortText = text
@@ -97,6 +108,20 @@ class ScrollSearchActivity : AppCompatActivity() {
 
     private fun refreshScreen() {
         screenRevision.intValue += 1
+    }
+
+    private fun addCandidate(name: String): Boolean {
+        return try {
+            val candidate = MainActivity.database.addCustomName(applicationContext, name)
+            if (candidate.id !in nexts) nexts.add(candidate.id)
+            needSaving = true
+            refreshScreen()
+            scrollTarget = candidate.id to ++scrollRequest
+            true
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.review_add_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
+            false
+        }
     }
 
     private fun getReviewListItems(): List<ReviewListItem> = nexts.map { nameId ->
@@ -128,13 +153,12 @@ class ScrollSearchActivity : AppCompatActivity() {
 
         val removedId = nexts.removeAt(position)
         val scoreBackup = scores.remove(removedId)
-        val needSavingBackup = needSaving
         needSaving = true
         refreshScreen()
 
         return {
             nexts.add(position, removedId)
-            needSaving = needSavingBackup
+            needSaving = true
             if (scoreBackup != null) {
                 scores[removedId] = scoreBackup
             }
@@ -267,8 +291,7 @@ class ScrollSearchActivity : AppCompatActivity() {
 
     public override fun onStop() {
         if (needSaving) {
-            val newNextsSet = HashSet(nexts)
-            val newNexts = project.nexts.filter { newNextsSet.contains(it) }
+            val newNexts = mergeReviewCandidates(project.nexts, nexts)
 
             if (project.nextsIndex >= 0 && project.nextsIndex < project.nexts.size) {
                 val oldNextId = project.nexts[project.nextsIndex]

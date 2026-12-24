@@ -1,4 +1,10 @@
 <resources>
+    <string name="review_search_action">Find</string>
+    <string name="review_search_title">Find a review name</string>
+    <string name="review_search_label">Name</string>
+    <string name="review_search_no_matches">No names found in this review.</string>
+    <string name="review_add_name">Add name</string>
+    <string name="review_add_failed">Could not add name: %1$s</string>
     <string name="about_app">Baby Name %s\n\nThis application allows you to find your favorite baby name from a collection of >40000 names.\n\nThis application is entirely Open-Source (GPL-3.0-or-later). Any suggestion, help or question is welcome. Visit https://github.com/mdecorde/BabyName for more information.\n\nDatabase under Copyright 2007-2008 by Jörg MICHAEL, GFDL-1.2-or-later.</string>
     <string name="about_button">About</string>
     <string name="about_compound_names">A plus char (\'+\') "inside" a name symbolizes a \'-\', \' \' or an empty string. This usually applies to Arabic, Chinese and Korean names. Thus, "Jun+Wei" represents the names "Jun-Wei", "Jun Wei" and "Junwei".</string>

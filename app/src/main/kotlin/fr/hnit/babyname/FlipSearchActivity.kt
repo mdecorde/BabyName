@@ -75,6 +75,13 @@ open class FlipSearchActivity : AppCompatActivity() {
                     rating = babyName?.let { scores[it.id] } ?: 0f,
                     canGoPrevious = nextsIndex > 0,
                     canGoNext = nextsIndex + 1 < nexts.size,
+                    candidates = nexts.map { it to MainActivity.database.getName(it).name },
+                    onSelectCandidate = { id ->
+                        nextsIndex = nexts.indexOf(id)
+                        needSaving = true
+                        updateName()
+                    },
+                    onAddCandidate = { name -> addCandidate(name) },
                     onBack = { finish() },
                     onPrevious = { previousName() },
                     onNext = { nextName() },
@@ -88,6 +95,20 @@ open class FlipSearchActivity : AppCompatActivity() {
 
     private fun refreshScreen() {
         screenRevision.intValue += 1
+    }
+
+    private fun addCandidate(name: String): Boolean {
+        return try {
+            val candidate = MainActivity.database.addCustomName(applicationContext, name)
+            if (candidate.id !in nexts) nexts.add(candidate.id)
+            nextsIndex = nexts.indexOf(candidate.id)
+            needSaving = true
+            updateName()
+            true
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.review_add_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
+            false
+        }
     }
 
     private fun updateName() {
@@ -110,7 +131,6 @@ open class FlipSearchActivity : AppCompatActivity() {
         val nameId = nexts.removeAt(nextsIndex)
         val scoreBackup = scores.remove(nameId)
         val nextsIndexBackup = nextsIndex
-        val needSavingBackup = needSaving
         nextsIndex = nextsIndex.coerceAtMost(nexts.size - 1)
         needSaving = true
         updateName()
@@ -118,7 +138,7 @@ open class FlipSearchActivity : AppCompatActivity() {
         return {
             nexts.add(nextsIndexBackup, nameId)
             nextsIndex = nextsIndexBackup
-            needSaving = needSavingBackup
+            needSaving = true
             if (scoreBackup != null) {
                 scores[nameId] = scoreBackup
             }

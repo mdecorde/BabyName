@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,6 +88,12 @@ internal data class ReviewListItem(
     val matchRanges: List<ReviewMatch>
 )
 
+internal fun findReviewCandidates(candidates: List<Pair<Int, String>>, query: String): List<Pair<Int, String>> {
+    val trimmed = query.trim()
+    return if (trimmed.isEmpty()) emptyList()
+    else candidates.filter { it.second.contains(trimmed, ignoreCase = true) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FlipReviewScreen(
@@ -99,6 +107,9 @@ internal fun FlipReviewScreen(
     rating: Float,
     canGoPrevious: Boolean,
     canGoNext: Boolean,
+    candidates: List<Pair<Int, String>>,
+    onSelectCandidate: (Int) -> Unit,
+    onAddCandidate: (String) -> Boolean,
     onBack: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -119,7 +130,10 @@ internal fun FlipReviewScreen(
             ReviewMenuAction.SETTINGS,
             ReviewMenuAction.TOP_NAMES
         ),
-        onMenuAction = onMenuAction
+        onMenuAction = onMenuAction,
+        candidates = candidates,
+        onSelectCandidate = onSelectCandidate,
+        onAddCandidate = onAddCandidate
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
         val removedMessage = stringResource(R.string.name_was_removed)
@@ -295,6 +309,9 @@ internal fun ListReviewScreen(
     total: Int,
     sortRevision: Int,
     items: List<ReviewListItem>,
+    scrollTarget: Pair<Int, Int>?,
+    onSelectCandidate: (Int) -> Unit,
+    onAddCandidate: (String) -> Boolean,
     onBack: () -> Unit,
     onSearchTextChange: (String) -> Unit,
     onSort: () -> Unit,
@@ -313,12 +330,19 @@ internal fun ListReviewScreen(
             ReviewMenuAction.SETTINGS,
             ReviewMenuAction.TOP_NAMES
         ),
-        onMenuAction = onMenuAction
+        onMenuAction = onMenuAction,
+        candidates = items.map { it.id to it.name },
+        onSelectCandidate = onSelectCandidate,
+        onAddCandidate = onAddCandidate
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
         val listState = rememberLazyListState()
         LaunchedEffect(sortRevision) {
             listState.scrollToItem(0)
+        }
+        LaunchedEffect(scrollTarget) {
+            val index = items.indexOfFirst { it.id == scrollTarget?.first }
+            if (index >= 0) listState.scrollToItem(index)
         }
         val removedMessage = stringResource(R.string.name_was_removed)
         val undoLabel = stringResource(R.string.undo)
@@ -490,9 +514,13 @@ private fun ReviewSurface(
     onBack: () -> Unit,
     menuActions: List<ReviewMenuAction>,
     onMenuAction: (ReviewMenuAction) -> Unit,
+    candidates: List<Pair<Int, String>>,
+    onSelectCandidate: (Int) -> Unit,
+    onAddCandidate: (String) -> Boolean,
     content: @Composable (SnackbarHostState) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val menuDescription = stringResource(R.string.review_more_actions)
     val backDescription = stringResource(R.string.navigate_back)
@@ -529,6 +557,9 @@ private fun ReviewSurface(
                     }
                 },
                 actions = {
+                    androidx.compose.material3.TextButton(onClick = { searchOpen = true }) {
+                        Text(stringResource(R.string.review_search_action))
+                    }
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },
@@ -568,6 +599,71 @@ private fun ReviewSurface(
             content(snackbarHostState)
         }
     }
+    if (searchOpen) {
+        ReviewSearchDialog(
+            candidates = candidates,
+            onDismiss = { searchOpen = false },
+            onSelect = { id -> onSelectCandidate(id); searchOpen = false },
+            onAdd = { name -> if (onAddCandidate(name)) searchOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun ReviewSearchDialog(
+    candidates: List<Pair<Int, String>>,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+    onAdd: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val trimmed = query.trim()
+    val matches = remember(candidates, trimmed) {
+        findReviewCandidates(candidates, trimmed)
+    }
+    val exactMatch = matches.any { it.second.equals(trimmed, ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.review_search_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.review_search_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (trimmed.isNotEmpty()) {
+                    if (matches.isEmpty()) {
+                        Text(
+                            stringResource(R.string.review_search_no_matches),
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                            items(matches, key = { it.first }) { candidate ->
+                                Text(
+                                    text = candidate.second,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable { onSelect(candidate.first) }
+                                        .padding(vertical = 12.dp),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAdd(trimmed) },
+                enabled = BabyNameDatabase.isValidCustomName(trimmed) && !exactMatch
+            ) { Text(stringResource(R.string.review_add_name)) }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 @Composable

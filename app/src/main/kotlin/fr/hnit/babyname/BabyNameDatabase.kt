@@ -6,8 +6,11 @@
 package fr.hnit.babyname
 
 import android.content.Context
+import android.util.AtomicFile
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
+import org.json.JSONArray
 
 import fr.hnit.babyname.BabyName.Origin
 import fr.hnit.babyname.BabyName.Frequency
@@ -19,6 +22,7 @@ import fr.hnit.babyname.BabyNameSettings.Companion.writeInternalFile
 class BabyNameDatabase {
     public var isLoaded = false
     private var allNames = arrayListOf<BabyName>()
+    private var customNames = listOf<String>()
 
     fun initialize(ctx: Context) {
         if (fileExists(ctx, DATABASE_PATH)) {
@@ -43,6 +47,15 @@ class BabyNameDatabase {
         val databaseBytes = readInternalFile(ctx, DATABASE_PATH)
         val databaseString = String(databaseBytes, Charsets.UTF_8)
         val names = deserializeNames(databaseString)
+        val customFile = AtomicFile(File(ctx.filesDir, CUSTOM_NAMES_PATH))
+        customNames = if (customFile.baseFile.exists() ||
+            File(ctx.filesDir, "$CUSTOM_NAMES_PATH.bak").exists()
+        ) {
+            val array = JSONArray(customFile.readFully().toString(Charsets.UTF_8))
+            List(array.length()) { array.getString(it) }
+        } else {
+            emptyList()
+        }
         //Log.d(this, "Loaded ${allNames.size} names")
         setNames(names)
     }
@@ -54,6 +67,28 @@ class BabyNameDatabase {
 
     fun size(): Int {
         return allNames.size
+    }
+
+    fun findName(name: String): BabyName? =
+        allNames.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    fun addCustomName(ctx: Context, input: String): BabyName {
+        val name = input.trim()
+        require(isValidCustomName(name))
+        findName(name)?.let { return it }
+
+        val updated = customNames + name
+        val file = AtomicFile(File(ctx.filesDir, CUSTOM_NAMES_PATH))
+        val output = file.startWrite()
+        try {
+            output.write(JSONArray(updated).toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (e: Exception) {
+            file.failWrite(output)
+            throw e
+        }
+        customNames = updated
+        return BabyName(allNames.size, name, emptyArray()).also { allNames.add(it) }
     }
 
     fun addDatabase(ctx: Context, addDatabaseBytes: ByteArray) {
@@ -137,6 +172,8 @@ class BabyNameDatabase {
             } else {
                 newNames.add(name)
             }
+
+            appendCustomNames(newNames, customNames)
         }
 
         // fix all indices
@@ -148,9 +185,10 @@ class BabyNameDatabase {
             // record id changes
             val map = HashMap<Int, Int>()
 
+            val newIds = newNames.associate { it.name to it.id }
             for (oldIndex in allNames.indices) {
                 val oldName = allNames[oldIndex]
-                val newIndex = newNames.binarySearchBy(oldName.name) { it.name }
+                val newIndex = newIds[oldName.name] ?: -1
                 if (newIndex < 0) {
                     // name does not exist anymore
                     map[oldIndex] = -1
@@ -183,6 +221,19 @@ class BabyNameDatabase {
 
     companion object {
         const val DATABASE_PATH = "babynames.csv"
+        private const val CUSTOM_NAMES_PATH = "custom_names.json"
+
+        internal fun isValidCustomName(name: String): Boolean =
+            name.isNotBlank() && name.none { it.isISOControl() }
+
+        internal fun appendCustomNames(names: ArrayList<BabyName>, customNames: List<String>) {
+            val databaseNames = names.map { it.name }.toHashSet()
+            for (name in customNames) {
+                if (databaseNames.add(name)) {
+                    names.add(BabyName(names.size, name, emptyArray()))
+                }
+            }
+        }
 
         private fun getExcerpt(str: String, max: Int = 32): String {
             if (str.length < max) {
