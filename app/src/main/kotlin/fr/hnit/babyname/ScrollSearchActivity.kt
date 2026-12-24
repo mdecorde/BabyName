@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -27,24 +28,27 @@ internal fun sortReviewSnapshot(
     comparator: (Int, Int) -> Int
 ): List<Int> = ids.sortedWith(comparator)
 
-internal fun mergeReviewCandidates(original: List<Int>, current: List<Int>): List<Int> {
-    val currentSet = current.toHashSet()
-    val originalSet = original.toHashSet()
-    return original.filter { it in currentSet } + current.filter { it !in originalSet }
-}
-
 class ScrollSearchActivity : AppCompatActivity() {
     private lateinit var project: BabyNameProject
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
     private var needSaving = false
-    private var sortPattern = ArrayList<String>()
-    private var sortText by mutableStateOf("")
+    private var handoff = ReviewEditHandoff()
+    private var filters by mutableStateOf(ReviewFilters())
+    private val sortPattern: List<String>
+        get() = if (filters.pattern.isEmpty()) emptyList() else filters.pattern.split("\\s".toRegex())
+    private var sortGeneration = 0
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private var scrollTarget by mutableStateOf<Pair<Int, Int>?>(null)
     private var scrollRequest = 0
     private lateinit var builder: AlertDialog.Builder
+    private val editProject = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        handoff.finish()
+        reloadReview()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +64,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        handoff = ReviewEditHandoff(savedInstanceState?.getBoolean("editorOpen") ?: false)
 
         if (project.nexts.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
@@ -70,29 +75,54 @@ class ScrollSearchActivity : AppCompatActivity() {
         nexts = ArrayList(project.nexts)
         scores = HashMap(project.scores)
         needSaving = project.needSaving
+        if (savedInstanceState != null) {
+            filters = ReviewFilters(
+                pattern = savedInstanceState.getString("reviewPattern", ""),
+                gender = BabyNameProject.GenderSelection.valueOf(
+                    savedInstanceState.getString("reviewGender", BabyNameProject.GenderSelection.ALL.name)
+                ),
+                includeNeutral = savedInstanceState.getBoolean("reviewIncludeNeutral"),
+                origins = savedInstanceState.getStringArrayList("reviewOrigins")?.toSet() ?: emptySet(),
+                originsLogic = BabyNameProject.OriginsLogic.valueOf(
+                    savedInstanceState.getString("reviewOriginsLogic", BabyNameProject.OriginsLogic.OR.name)
+                ),
+                sort = ReviewSort.valueOf(savedInstanceState.getString("reviewSort", ReviewSort.RELEVANCE.name))
+            )
+        }
 
         setContent {
             BabyNameTheme {
                 val revision = screenRevision.intValue
-                val matchCount = remember(revision) { getMatchCount() }
-                val reviewItems = remember(revision) { getReviewListItems() }
+                val activeFilters = filters
+                val visibleIds = remember(revision, activeFilters) {
+                    val matches = activeFilters.matcher()
+                    nexts.filter { matches(MainActivity.database.getName(it)) }
+                }
+                val matchCount = remember(revision, activeFilters) { getMatchCount(visibleIds) }
+                val reviewItems = remember(revision, activeFilters) { getReviewListItems(visibleIds) }
                 ListReviewScreen(
                     title = project.getDisplayTitle(this),
-                    searchText = sortText,
+                    filters = activeFilters,
+                    origins = remember {
+                        MainActivity.database.getAllOriginNames()
+                            .sortedBy { Origins.getLocaleOriginName(this, it) }
+                    },
                     matchCount = matchCount,
                     total = nexts.size,
                     sortRevision = sortRevision.intValue,
                     items = reviewItems,
+                    candidates = remember(revision) {
+                        nexts.map { it to MainActivity.database.getName(it).name }
+                    },
                     scrollTarget = scrollTarget,
-                    onSelectCandidate = { id -> scrollTarget = id to ++scrollRequest },
+                    onSelectCandidate = { id -> selectCandidate(id) },
                     onAddCandidate = { name -> addCandidate(name) },
                     onBack = { finish() },
-                    onSearchTextChange = { text ->
-                        sortText = text
-                        sortPattern = ArrayList(text.split("\\s".toRegex()))
-                        sortNexts()
+                    onFiltersChange = { updated ->
+                        val needsSort = updated.pattern != filters.pattern || updated.sort != filters.sort
+                        filters = updated
+                        if (needsSort) sortNexts()
                     },
-                    onSort = { sortNexts() },
                     onRatingChange = { nameId, rating ->
                         onRatingChangeListener(nameId, rating)
                     },
@@ -103,7 +133,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             }
         }
 
-        sortNexts()
+        sortNexts(resetPosition = false)
     }
 
     private fun refreshScreen() {
@@ -116,7 +146,8 @@ class ScrollSearchActivity : AppCompatActivity() {
             if (candidate.id !in nexts) nexts.add(candidate.id)
             needSaving = true
             refreshScreen()
-            scrollTarget = candidate.id to ++scrollRequest
+            selectCandidate(candidate.id)
+            sortNexts(resetPosition = false)
             true
         } catch (e: Exception) {
             Toast.makeText(this, getString(R.string.review_add_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
@@ -124,7 +155,19 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
     }
 
-    private fun getReviewListItems(): List<ReviewListItem> = nexts.map { nameId ->
+    private fun selectCandidate(id: Int) {
+        if (!filters.matcher()(MainActivity.database.getName(id))) {
+            filters = filters.copy(
+                gender = BabyNameProject.GenderSelection.ALL,
+                includeNeutral = false,
+                origins = emptySet()
+            )
+            Toast.makeText(this, R.string.review_search_filters_cleared, Toast.LENGTH_LONG).show()
+        }
+        scrollTarget = id to ++scrollRequest
+    }
+
+    private fun getReviewListItems(ids: List<Int>): List<ReviewListItem> = ids.map { nameId ->
         val babyName = MainActivity.database.getName(nameId)
         ReviewListItem(
             id = nameId,
@@ -136,16 +179,17 @@ class ScrollSearchActivity : AppCompatActivity() {
         )
     }
 
-    private fun getMatchCount(): Int {
+    private fun getMatchCount(ids: List<Int>): Int {
         if (sortPattern.isEmpty()) {
-            return nexts.size
+            return ids.size
         }
-        return nexts.count { nameId ->
+        return ids.count { nameId ->
             getMatches(MainActivity.database.getName(nameId).name, sortPattern).isNotEmpty()
         }
     }
 
     private fun removeName(nameId: Int): (() -> Unit)? {
+        val generation = handoff.generation
         val position = nexts.indexOf(nameId)
         if (position == -1) {
             return null
@@ -155,14 +199,17 @@ class ScrollSearchActivity : AppCompatActivity() {
         val scoreBackup = scores.remove(removedId)
         needSaving = true
         refreshScreen()
+        sortNexts(resetPosition = false)
 
-        return {
-            nexts.add(position, removedId)
+        return undo@{
+            if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
+            nexts.add(position.coerceAtMost(nexts.size), removedId)
             needSaving = true
             if (scoreBackup != null) {
                 scores[removedId] = scoreBackup
             }
             refreshScreen()
+            sortNexts(resetPosition = false)
         }
     }
 
@@ -178,6 +225,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
+                sortNexts(resetPosition = false)
             }
             dialog.dismiss()
         }
@@ -203,6 +251,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                 needSaving = true
                 sortRevision.intValue += 1
                 refreshScreen()
+                sortNexts(resetPosition = false)
             }
             dialog.dismiss()
         }
@@ -216,52 +265,71 @@ class ScrollSearchActivity : AppCompatActivity() {
             scores[nameId] = rating
             needSaving = true
             refreshScreen()
+            sortNexts(resetPosition = false)
         }
     }
 
-    private fun sortNexts() {
+    private fun sortNexts(resetPosition: Boolean = true) {
+        val handoffGeneration = handoff.generation
         val nextsCopy = nexts.toList()
         val sortPatternCopy = sortPattern.toMutableList()
         val scoresCopy = HashMap(scores)
+        val sortChoice = filters.sort
+        val generation = ++sortGeneration
         thread(start = true) {
             val sortedNexts = sortReviewSnapshot(nextsCopy) { i, j ->
                 val a = MainActivity.database.getName(i)
                 val b = MainActivity.database.getName(j)
-                val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
-                val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
+                compareReviewItems(sortChoice, a, b, scoresCopy[i] ?: 0f, scoresCopy[j] ?: 0f) {
+                    val aMatchLength = getMatchPercent(a.name, sortPatternCopy)
+                    val bMatchLength = getMatchPercent(b.name, sortPatternCopy)
 
-                if (aMatchLength != bMatchLength) {
-                    bMatchLength - aMatchLength
-                } else {
-                    val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
-                    val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
-                    if (aScore != bScore) {
-                        bScore - aScore
+                    if (aMatchLength != bMatchLength) {
+                        bMatchLength - aMatchLength
                     } else {
-                        val aSoundexScore = getSoundexScore(scoresCopy, a)
-                        val bSoundexScore = getSoundexScore(scoresCopy, b)
-                        if (aSoundexScore != bSoundexScore) {
-                            bSoundexScore - aSoundexScore
+                        val aScore = ((scoresCopy[a.id] ?: 0f) * 2f).toInt()
+                        val bScore = ((scoresCopy[b.id] ?: 0f) * 2f).toInt()
+                        if (aScore != bScore) {
+                            bScore - aScore
                         } else {
-                            getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
+                            val aSoundexScore = getSoundexScore(scoresCopy, a)
+                            val bSoundexScore = getSoundexScore(scoresCopy, b)
+                            if (aSoundexScore != bSoundexScore) {
+                                bSoundexScore - aSoundexScore
+                            } else {
+                                getOriginScore(scoresCopy, b) - getOriginScore(scoresCopy, a)
+                            }
                         }
                     }
                 }
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed ||
+                if (isFinishing || isDestroyed || handoff.editorOpen ||
+                    handoffGeneration != handoff.generation ||
+                    generation != sortGeneration ||
                     sortPatternCopy != sortPattern ||
+                    sortChoice != filters.sort ||
                     scoresCopy != scores ||
-                    nextsCopy.size != nexts.size ||
-                    nextsCopy.toSet() != nexts.toSet()
+                    nextsCopy != nexts
                 ) {
                     return@runOnUiThread
                 }
                 nexts = ArrayList(sortedNexts)
-                sortRevision.intValue += 1
+                if (resetPosition) sortRevision.intValue += 1
                 refreshScreen()
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("editorOpen", handoff.editorOpen)
+        outState.putString("reviewPattern", filters.pattern)
+        outState.putString("reviewGender", filters.gender.name)
+        outState.putBoolean("reviewIncludeNeutral", filters.includeNeutral)
+        outState.putStringArrayList("reviewOrigins", ArrayList(filters.origins))
+        outState.putString("reviewOriginsLogic", filters.originsLogic.name)
+        outState.putString("reviewSort", filters.sort.name)
+        super.onSaveInstanceState(outState)
     }
 
     private fun showNameDetails(name: String, details: String) {
@@ -281,6 +349,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                 needSaving = false
                 finish()
             }
+            ReviewMenuAction.EDIT_FILTERS -> openEditor()
             ReviewMenuAction.SETTINGS -> startActivity(
                 android.content.Intent(this, SettingsActivity::class.java)
             )
@@ -289,20 +358,41 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
     }
 
-    public override fun onStop() {
+    private fun openEditor() {
+        val index = MainActivity.projects.indexOf(project)
+        if (index < 0) {
+            Toast.makeText(this, R.string.review_project_unavailable, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (needSaving) {
-            val newNexts = mergeReviewCandidates(project.nexts, nexts)
+            saveScrollReview(project, nexts, scores)
+            MainActivity.instance?.updateView()
+            needSaving = false
+        }
+        handoff.begin()
+        editProject.launch(
+            android.content.Intent(this, EditActivity::class.java)
+                .putExtra(MainActivity.PROJECT_EXTRA, index)
+        )
+    }
 
-            if (project.nextsIndex >= 0 && project.nextsIndex < project.nexts.size) {
-                val oldNextId = project.nexts[project.nextsIndex]
-                project.nextsIndex = newNexts.indexOf(oldNextId)
-            } else {
-                project.nextsIndex = -1
-            }
+    private fun reloadReview() {
+        nexts = ArrayList(project.nexts)
+        scores = HashMap(project.scores)
+        needSaving = false
+        if (nexts.isEmpty()) {
+            Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        refreshScreen()
+        sortNexts()
+    }
 
-            project.nexts = newNexts
-            project.scores = scores
-            project.needSaving = needSaving
+    public override fun onStop() {
+        if (needSaving && !handoff.editorOpen) {
+            saveScrollReview(project, nexts, scores)
             MainActivity.instance?.updateView()
         }
         super.onStop()
@@ -342,7 +432,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             return maxScore
         }
 
-        private fun getMatches(value: String, patterns: List<String>): List<ReviewMatch> {
+        internal fun getMatches(value: String, patterns: List<String>): List<ReviewMatch> {
             val caseSensitive = patterns.any { it.isNotEmpty() && it[0].isUpperCase() }
             val matchedValue = if (caseSensitive) value else value.lowercase()
             val matches = mutableListOf<ReviewMatch>()

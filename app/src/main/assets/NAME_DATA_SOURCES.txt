@@ -1,0 +1,7 @@
+Name meaning data sources
+
+Name meanings and aliases are from bluzi/name-db, pinned to commit 6ee263a5d561ec8e585f85e44a9e6ae409c2ab56 (MIT License). The upstream repository's full license and copyright notice are included in NAME_DB_LICENSE.txt. Source: https://github.com/bluzi/name-db
+
+Variant relationships are derived from the Onomaverse Name Equivalence Graph, release v2026.10 (CC BY 4.0). Required attribution: Names data from Onomaverse (https://onomaverse.com/datasets), licensed CC BY 4.0. Source: https://github.com/onomaverse/datasets
+
+Only forename-to-forename edges labeled "variant" are used. A variant match is displayed as the linked name's meaning, not asserted as the meaning of the requested spelling. Similar and cultural-equivalent edges are excluded.

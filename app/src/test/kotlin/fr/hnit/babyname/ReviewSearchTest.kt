@@ -40,6 +40,21 @@ class ReviewSearchTest {
 
     @Test
     fun savingListReviewRetainsAdditionsAndOriginalOrder() {
-        assertEquals(listOf(1, 3, 4), mergeReviewCandidates(listOf(1, 2, 3), listOf(4, 3, 1)))
+        val project = BabyNameProject().apply {
+            nexts = listOf(1, 2, 3)
+            nextsIndex = 2
+        }
+        saveScrollReview(project, listOf(4, 3, 1), mapOf(4 to 5f))
+        assertEquals(listOf(1, 3, 4), project.nexts)
+        assertEquals(1, project.nextsIndex)
+        assertEquals(5f, project.scores[4])
+    }
+
+    @Test
+    fun customNameIsVisibleWithoutOriginOrGenderFilters() {
+        val custom = BabyName(0, "Zoë", emptyArray())
+        assertTrue(ReviewFilters().matcher()(custom))
+        assertFalse(ReviewFilters(gender = BabyNameProject.GenderSelection.FEMALE).matcher()(custom))
+        assertFalse(ReviewFilters(origins = setOf("France")).matcher()(custom))
     }
 }
