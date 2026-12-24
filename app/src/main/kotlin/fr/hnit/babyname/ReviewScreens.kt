@@ -83,8 +83,31 @@ internal enum class ReviewMenuAction {
     JUMP_START,
     JUMP_END,
     ABORT,
+    EDIT_FILTERS,
     SETTINGS,
     TOP_NAMES
+}
+
+internal fun reviewMenuActions(mode: NameReviewMode): List<ReviewMenuAction> = when (mode) {
+    NameReviewMode.FLIP -> listOf(
+        ReviewMenuAction.SHUFFLE,
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.JUMP_START,
+        ReviewMenuAction.JUMP_END,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
+    NameReviewMode.SCROLL -> listOf(
+        ReviewMenuAction.DROP_UNRATED,
+        ReviewMenuAction.DROP_WORST,
+        ReviewMenuAction.ABORT,
+        ReviewMenuAction.EDIT_FILTERS,
+        ReviewMenuAction.SETTINGS,
+        ReviewMenuAction.TOP_NAMES
+    )
 }
 
 internal data class ReviewListItem(
@@ -119,16 +142,7 @@ internal fun FlipReviewScreen(
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.SHUFFLE,
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.JUMP_START,
-            ReviewMenuAction.JUMP_END,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.FLIP),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -316,13 +330,7 @@ internal fun ListReviewScreen(
     ReviewSurface(
         title = title,
         onBack = onBack,
-        menuActions = listOf(
-            ReviewMenuAction.DROP_UNRATED,
-            ReviewMenuAction.DROP_WORST,
-            ReviewMenuAction.ABORT,
-            ReviewMenuAction.SETTINGS,
-            ReviewMenuAction.TOP_NAMES
-        ),
+        menuActions = reviewMenuActions(NameReviewMode.SCROLL),
         onMenuAction = onMenuAction
     ) { snackbarHostState ->
         val scope = rememberCoroutineScope()
@@ -747,6 +755,7 @@ private fun reviewActionLabel(action: ReviewMenuAction): String = when (action) 
     ReviewMenuAction.JUMP_START -> stringResource(R.string.menu_jump_start)
     ReviewMenuAction.JUMP_END -> stringResource(R.string.menu_jump_end)
     ReviewMenuAction.ABORT -> stringResource(R.string.menu_abort)
+    ReviewMenuAction.EDIT_FILTERS -> stringResource(R.string.saved_runs_edit_filters)
     ReviewMenuAction.SETTINGS -> stringResource(R.string.menu_settings)
     ReviewMenuAction.TOP_NAMES -> stringResource(R.string.saved_runs_top_names)
 }

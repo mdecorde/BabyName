@@ -122,6 +122,7 @@
     <string name="saved_runs_pattern">Motif %1$s</string>
     <string name="saved_runs_review_names">Examiner les prénoms</string>
     <string name="saved_runs_edit_filters">Modifier les filtres</string>
+    <string name="review_project_unavailable">Cette recherche n’est plus disponible.</string>
     <string name="saved_runs_review_scroll">Vue en liste</string>
     <string name="saved_runs_review_flip">Vue en cartes</string>
     <string name="saved_runs_new_run">Nouvelle série</string>

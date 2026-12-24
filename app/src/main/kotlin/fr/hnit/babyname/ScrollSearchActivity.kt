@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     private var nexts = ArrayList<Int>()
     private var scores = HashMap<Int, Float>()
     private var needSaving = false
+    private var handoff = ReviewEditHandoff()
     private var filters by mutableStateOf(ReviewFilters())
     private val sortPattern: List<String>
         get() = if (filters.pattern.isEmpty()) emptyList() else filters.pattern.split("\\s".toRegex())
@@ -39,6 +41,12 @@ class ScrollSearchActivity : AppCompatActivity() {
     private val screenRevision = mutableIntStateOf(0)
     private val sortRevision = mutableIntStateOf(0)
     private lateinit var builder: AlertDialog.Builder
+    private val editProject = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        handoff.finish()
+        reloadReview()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +62,7 @@ class ScrollSearchActivity : AppCompatActivity() {
             finish()
             return
         }
+        handoff = ReviewEditHandoff(savedInstanceState?.getBoolean("editorOpen") ?: false)
 
         if (project.nexts.isEmpty()) {
             Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
@@ -145,6 +154,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun removeName(nameId: Int): (() -> Unit)? {
+        val generation = handoff.generation
         val position = nexts.indexOf(nameId)
         if (position == -1) {
             return null
@@ -157,7 +167,8 @@ class ScrollSearchActivity : AppCompatActivity() {
         refreshScreen()
         sortNexts(resetPosition = false)
 
-        return {
+        return undo@{
+            if (generation != handoff.generation || isFinishing || isDestroyed) return@undo
             nexts.add(position.coerceAtMost(nexts.size), removedId)
             needSaving = needSaving || needSavingBackup
             if (scoreBackup != null) {
@@ -225,6 +236,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     private fun sortNexts(resetPosition: Boolean = true) {
+        val handoffGeneration = handoff.generation
         val nextsCopy = nexts.toList()
         val sortPatternCopy = sortPattern.toMutableList()
         val scoresCopy = HashMap(scores)
@@ -258,7 +270,8 @@ class ScrollSearchActivity : AppCompatActivity() {
                 }
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed ||
+                if (isFinishing || isDestroyed || handoff.editorOpen ||
+                    handoffGeneration != handoff.generation ||
                     generation != sortGeneration ||
                     sortPatternCopy != sortPattern ||
                     sortChoice != filters.sort ||
@@ -275,6 +288,7 @@ class ScrollSearchActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("editorOpen", handoff.editorOpen)
         outState.putString("reviewPattern", filters.pattern)
         outState.putString("reviewGender", filters.gender.name)
         outState.putBoolean("reviewIncludeNeutral", filters.includeNeutral)
@@ -301,6 +315,7 @@ class ScrollSearchActivity : AppCompatActivity() {
                 needSaving = false
                 finish()
             }
+            ReviewMenuAction.EDIT_FILTERS -> openEditor()
             ReviewMenuAction.SETTINGS -> startActivity(
                 android.content.Intent(this, SettingsActivity::class.java)
             )
@@ -309,21 +324,41 @@ class ScrollSearchActivity : AppCompatActivity() {
         }
     }
 
-    public override fun onStop() {
+    private fun openEditor() {
+        val index = MainActivity.projects.indexOf(project)
+        if (index < 0) {
+            Toast.makeText(this, R.string.review_project_unavailable, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (needSaving) {
-            val newNextsSet = HashSet(nexts)
-            val newNexts = project.nexts.filter { newNextsSet.contains(it) }
+            saveScrollReview(project, nexts, scores)
+            MainActivity.instance?.updateView()
+            needSaving = false
+        }
+        handoff.begin()
+        editProject.launch(
+            android.content.Intent(this, EditActivity::class.java)
+                .putExtra(MainActivity.PROJECT_EXTRA, index)
+        )
+    }
 
-            if (project.nextsIndex >= 0 && project.nextsIndex < project.nexts.size) {
-                val oldNextId = project.nexts[project.nextsIndex]
-                project.nextsIndex = newNexts.indexOf(oldNextId)
-            } else {
-                project.nextsIndex = -1
-            }
+    private fun reloadReview() {
+        nexts = ArrayList(project.nexts)
+        scores = HashMap(project.scores)
+        needSaving = false
+        if (nexts.isEmpty()) {
+            Toast.makeText(applicationContext, R.string.message_no_name_to_review, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        refreshScreen()
+        sortNexts()
+    }
 
-            project.nexts = newNexts
-            project.scores = scores
-            project.needSaving = needSaving
+    public override fun onStop() {
+        if (needSaving && !handoff.editorOpen) {
+            saveScrollReview(project, nexts, scores)
             MainActivity.instance?.updateView()
         }
         super.onStop()
